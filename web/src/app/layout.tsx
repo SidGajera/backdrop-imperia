@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
+import { HideOnAdmin } from "@/components/layout/hide-on-admin";
 import { AnalyticsProvider } from "@/components/marketing/analytics-provider";
 import { ConsentBanner } from "@/components/marketing/consent-banner";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -113,14 +114,18 @@ export default async function RootLayout({
           ]}
         />
         <NavigationProgress />
-        <AnnouncementBar />
-        <Header />
+        <HideOnAdmin>
+          <AnnouncementBar />
+          <Header />
+        </HideOnAdmin>
         <main id="main-content" className="flex-1">
           {children}
         </main>
-        <Footer />
-        <AnalyticsProvider />
-        <ConsentBanner />
+        <HideOnAdmin>
+          <Footer />
+          <AnalyticsProvider />
+          <ConsentBanner />
+        </HideOnAdmin>
       </body>
     </html>
   );

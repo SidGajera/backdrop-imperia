@@ -196,6 +196,7 @@ class ProductVariant(TimestampMixin, Base):
     height_ft: Mapped[int | None] = mapped_column(Integer, nullable=True)
     price_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     compare_at_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stock_qty: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(VARIANT_STATUS_ENUM, nullable=False, default="active")
 

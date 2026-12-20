@@ -9,10 +9,22 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
 from app.core.cookies import CART_COOKIE_NAME
 from app.core.rate_limit import get_rate_limiter
-from app.core.security import ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME
+from app.core.security import (
+    ACCESS_COOKIE_NAME,
+    CSRF_COOKIE_NAME,
+    CSRF_HEADER_NAME,
+    REFRESH_COOKIE_NAME,
+    verify_csrf_token,
+)
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 CSRF_EXEMPT_PREFIXES = ("/api/v1/webhooks/",)
+ADMIN_CSRF_EXEMPT_PATHS = frozenset(
+    {
+        "/api/v1/admin/auth/login",
+        "/api/v1/admin/auth/refresh",
+    }
+)
 NO_STORE_PREFIXES = (
     "/api/v1/admin",
     "/api/v1/cart",
@@ -57,14 +69,50 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                     content={"detail": "Cross-origin state-changing request blocked (CSRF)."},
                 )
 
-        # 2. Global in-process rate limiting on login, cart, and catalog search.
+        # 1b. Double-submit CSRF token check for every mutating admin endpoint.
+        if (
+            request.method not in SAFE_METHODS
+            and path.startswith("/api/v1/admin/")
+            and path not in ADMIN_CSRF_EXEMPT_PATHS
+            and (ACCESS_COOKIE_NAME in request.cookies or REFRESH_COOKIE_NAME in request.cookies)
+            and not verify_csrf_token(
+                request.cookies.get(CSRF_COOKIE_NAME),
+                request.headers.get(CSRF_HEADER_NAME),
+            )
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Missing or invalid CSRF token."},
+            )
+
+        # 2. Global in-process rate limiting on login, 2FA, cart, and catalog search.
         limiter = get_rate_limiter()
-        if path == "/api/v1/admin/auth/login" and request.method == "POST":
-            decision = limiter.check(f"login:{ip}", limit=10, window_seconds=60)
+        if path in {"/api/v1/admin/auth/login", "/api/v1/admin/auth/refresh"} and (
+            request.method == "POST"
+        ):
+            decision = limiter.check(f"login:{ip}", limit=15, window_seconds=60)
             if not decision.allowed:
                 return JSONResponse(
                     status_code=429,
-                    content={"detail": "Too many login attempts. Please wait and try again."},
+                    content={
+                        "detail": (
+                            f"Too many sign-in attempts. Please wait "
+                            f"{decision.retry_after_seconds} seconds and try again."
+                        )
+                    },
+                    headers={"Retry-After": str(decision.retry_after_seconds)},
+                )
+        elif path.startswith("/api/v1/admin/auth/2fa/") and request.method == "POST":
+            decision = limiter.check(f"2fa:{ip}", limit=10, window_seconds=60)
+            if not decision.allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": (
+                            f"Too many 2FA attempts. Please wait "
+                            f"{decision.retry_after_seconds} seconds and try again."
+                        )
+                    },
                     headers={"Retry-After": str(decision.retry_after_seconds)},
                 )
         elif path.startswith("/api/v1/cart") and request.method in {"POST", "PATCH", "DELETE"}:

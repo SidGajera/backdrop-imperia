@@ -5,104 +5,120 @@ import { useState, type FormEvent } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
-import { getApiBaseUrl } from "@/lib/api-client";
+import { adminFetch, AdminApiError, type AdminUser } from "@/lib/admin-client";
+import { API_ROUTES } from "@/lib/api-routes";
+import { ROUTES } from "@/lib/routes";
 
 export function AdminLoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSubmitting(true);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
     setError(null);
+    if (!email.trim() || !password || !totpCode.trim()) {
+      setError("Enter your email, password, and 6-digit code or recovery code.");
+      return;
+    }
+    setSubmitting(true);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/api/v1/admin/auth/login`, {
+      await adminFetch<AdminUser>(API_ROUTES.adminLogin, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
           password,
           totp_code: totpCode.trim(),
         }),
       });
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "Login failed.");
-        setError(txt || "Invalid credentials or authenticator code.");
-        return;
+      router.push(ROUTES.admin);
+      router.refresh();
+    } catch (err) {
+      if (err instanceof AdminApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to reach the server. Please try again.");
       }
-      router.push("/admin");
-    } catch {
-      setError("Could not reach the API server.");
     } finally {
       setSubmitting(false);
     }
-  }
+  };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mx-auto max-w-[460px] rounded-[2px] border border-rule bg-linen p-8 lg:p-10"
-    >
+    <div className="mx-auto max-w-md rounded-[2px] border border-rule bg-white p-7 shadow-sm sm:p-8">
       <Eyebrow>Admin access</Eyebrow>
-      <h1 className="mt-3 font-display text-[42px] font-medium leading-[1.02] text-ink">
-        Sign in with 2FA
-      </h1>
-      <p className="mt-2 font-body text-[14px] text-muted">
-        Requires your Argon2id password and 6-digit authenticator code.
+      <h1 className="mt-2 font-display text-4xl leading-tight text-ink">Sign in</h1>
+      <p className="mt-2 text-sm text-muted">
+        Enter your admin credentials plus your 6-digit authenticator code (or a one-time recovery
+        code).
       </p>
 
-      <div className="mt-6 space-y-4">
-        <Input
-          label="Email"
-          type="email"
-          required
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <Input
-          label="Password"
-          type="password"
-          required
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <Input
-          label="Authenticator code (6 digits)"
-          type="text"
-          inputMode="numeric"
-          maxLength={6}
-          required
-          placeholder="123456"
-          value={totpCode}
-          onChange={(e) => setTotpCode(e.target.value)}
-        />
-      </div>
+      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+        <div>
+          <label htmlFor="admin-email" className="mb-1.5 block text-sm font-medium text-ink">
+            Email
+          </label>
+          <Input
+            id="admin-email"
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+          />
+        </div>
 
-      {error ? (
-        <p role="alert" className="mt-4 font-body text-[13.5px] text-error">
-          {error}
-        </p>
-      ) : null}
+        <div>
+          <label htmlFor="admin-password" className="mb-1.5 block text-sm font-medium text-ink">
+            Password
+          </label>
+          <Input
+            id="admin-password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className={buttonClasses({
-          variant: "primary",
-          size: "md",
-          fullWidth: true,
-          className: "mt-6",
-        })}
-      >
-        {submitting ? "Signing in..." : "Sign in"}
-      </button>
-    </form>
+        <div>
+          <label htmlFor="admin-totp" className="mb-1.5 block text-sm font-medium text-ink">
+            Authenticator or recovery code
+          </label>
+          <Input
+            id="admin-totp"
+            type="text"
+            inputMode="text"
+            autoComplete="one-time-code"
+            required
+            value={totpCode}
+            onChange={(e) => setTotpCode(e.target.value)}
+            placeholder="123456 or ABCD-EFGH"
+          />
+        </div>
+
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-[2px] border border-error/30 bg-[#FEF2F2] px-3 py-2 text-sm text-error"
+          >
+            {error}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className={buttonClasses({ variant: "primary", size: "compact", className: "w-full min-h-[44px]" })}
+        >
+          {submitting ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
+    </div>
   );
 }

@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -195,3 +196,62 @@ class Review(TimestampMixin, Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     is_verified_purchase: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+
+
+class OrderNote(Base):
+    """Internal admin notes attached to an order."""
+
+    __tablename__ = "order_notes"
+    __table_args__ = (
+        Index("ix_order_notes_order_id", "order_id"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(
+        PKType,
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    author_user_id: Mapped[int | None] = mapped_column(
+        PKType,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    is_internal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+class OrderRefund(Base):
+    """Manual refund record only (no money movement from admin in v1)."""
+
+    __tablename__ = "order_refunds"
+    __table_args__ = (
+        Index("ix_order_refunds_order_id", "order_id"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(
+        PKType,
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    recorded_by_user_id: Mapped[int | None] = mapped_column(
+        PKType,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )

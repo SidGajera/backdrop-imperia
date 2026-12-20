@@ -14,12 +14,14 @@ from app.models.catalog import (
 )
 from app.models.customer import Address, Cart, CartItem, Customer
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
-from app.models.order import Coupon, Order, OrderItem, Payment, Review
+from app.models.order import Coupon, Order, OrderItem, OrderNote, OrderRefund, Payment, Review
 from app.models.telemetry import AnalyticsEvent, Notification
-from app.models.user import AuditLog, User
+from app.models.user import AdminRecoveryCode, AdminSession, AuditLog, SiteSetting, User
 
 __all__ = [
     "Address",
+    "AdminRecoveryCode",
+    "AdminSession",
     "AnalyticsEvent",
     "AuditLog",
     "Cart",
@@ -35,6 +37,8 @@ __all__ = [
     "Occasion",
     "Order",
     "OrderItem",
+    "OrderNote",
+    "OrderRefund",
     "Payment",
     "Product",
     "ProductCollection",
@@ -44,6 +48,7 @@ __all__ = [
     "ProductVariant",
     "Redirect",
     "Review",
+    "SiteSetting",
     "StoredFile",
     "StudioSetEnquiry",
     "Style",

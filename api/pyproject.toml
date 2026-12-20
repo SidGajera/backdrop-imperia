@@ -17,6 +17,8 @@ dependencies = [
     "argon2-cffi>=23.1.0",
     "pyjwt>=2.9.0",
     "pyotp>=2.9.0",
+    "python-multipart>=0.0.18",
+    "qrcode>=8.0",
 ]
 
 [project.optional-dependencies]
@@ -55,7 +57,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["pymysql.*", "boto3.*", "botocore.*", "reportlab.*", "sentry_sdk.*"]
+module = ["pymysql.*", "boto3.*", "botocore.*", "reportlab.*", "sentry_sdk.*", "qrcode.*", "process_media.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

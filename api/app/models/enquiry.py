@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Index, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import MYSQL_TABLE_ARGS, Base
@@ -22,6 +22,9 @@ class StudioSetEnquiry(TimestampMixin, Base):
     floor_sizes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="new")
     admin_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assigned_to_user_id: Mapped[int | None] = mapped_column(
+        PKType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class CustomEnquiry(TimestampMixin, Base):
@@ -41,6 +44,10 @@ class CustomEnquiry(TimestampMixin, Base):
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="new")
+    admin_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assigned_to_user_id: Mapped[int | None] = mapped_column(
+        PKType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class ContactMessage(TimestampMixin, Base):
@@ -56,6 +63,10 @@ class ContactMessage(TimestampMixin, Base):
     email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="new")
+    admin_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assigned_to_user_id: Mapped[int | None] = mapped_column(
+        PKType, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class Redirect(TimestampMixin, Base):

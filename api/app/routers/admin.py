@@ -1,72 +1,76 @@
+"""Admin auth, 2FA, sessions, dashboard, products, variants, and lookup endpoints."""
+
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.cache import get_cache
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.rbac import has_permission, permissions_for_role
 from app.core.security import (
     ACCESS_COOKIE_NAME,
     ACCESS_TTL_MINUTES,
-    LOCKOUT_MINUTES,
-    MAX_FAILED_LOGINS,
+    CSRF_COOKIE_NAME,
     REFRESH_COOKIE_NAME,
     REFRESH_TTL_DAYS,
+    build_totp_qr_data_url,
+    build_totp_uri,
     create_access_token,
     create_refresh_token,
     decode_access_token,
     decode_refresh_token,
+    dummy_verify_password,
+    generate_csrf_token,
+    generate_recovery_codes,
+    generate_totp_secret,
+    hash_recovery_code,
+    lockout_duration_minutes,
     verify_password,
+    verify_recovery_code,
     verify_totp_code,
 )
-from app.integrations.storage import get_storage_adapter
+from app.core.urls import media_url
 from app.models.catalog import (
     Collection,
     MediaAsset,
+    Occasion,
     Product,
     ProductCollection,
+    ProductMedia,
+    ProductOccasion,
+    ProductStyle,
     ProductVariant,
+    Style,
 )
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
-from app.models.order import Order, Review
-from app.models.user import AuditLog, User
-from app.repositories.media import upsert_media_asset
+from app.models.order import Order
+from app.models.user import AdminRecoveryCode, AdminSession, User
 from app.schemas.admin import (
-    AdminCollectionCreate,
-    AdminCollectionUpdate,
-    AdminEnquiryStatusUpdate,
+    AdminBulkStatusRequest,
     AdminLoginRequest,
-    AdminMediaRegister,
-    AdminMediaUpdate,
-    AdminOrderStatusUpdate,
     AdminProductCreate,
     AdminProductUpdate,
-    AdminRedirectCreate,
-    AdminRedirectUpdate,
-    AdminReviewModeration,
+    AdminSessionOut,
+    AdminTwoFactorConfirmRequest,
     AdminUserOut,
     AdminVariantCreate,
     AdminVariantUpdate,
-    AuditLogOut,
 )
-from app.schemas.media import (
-    ALLOWED_IMAGE_MIMES,
-    ALLOWED_VIDEO_MIMES,
-    MediaAssetRegisterRequest,
-    SignedUploadRequest,
-    SignedUploadResponse,
-)
-from app.services.audit import record_audit_log
+from app.services.audit import client_ip_from_request, record_audit_log
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-def _set_auth_cookies(response: Response, access_token: str, refresh_token: str) -> None:
+def _set_auth_cookies(
+    response: Response,
+    access_token: str,
+    refresh_token: str,
+    csrf_token: str,
+) -> None:
     settings = get_settings()
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
@@ -86,11 +90,53 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
         max_age=REFRESH_TTL_DAYS * 86400,
         path="/",
     )
+    # Readable by JS for double-submit X-CSRF-Token header.
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        secure=settings.is_production,
+        samesite="strict",
+        max_age=REFRESH_TTL_DAYS * 86400,
+        path="/",
+    )
 
 
 def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
     response.delete_cookie(REFRESH_COOKIE_NAME, path="/")
+    response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+
+
+def _to_user_out(user: User, csrf_token: str | None = None) -> AdminUserOut:
+    return AdminUserOut(
+        id=user.id,
+        public_id=user.public_id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role,
+        status=user.status,
+        totp_enabled=user.totp_enabled,
+        permissions=permissions_for_role(user.role),
+        csrf_token=csrf_token,
+        last_login_at=user.last_login_at,
+    )
+
+
+def _consume_recovery_code(db: Session, user_id: int, raw_code: str) -> bool:
+    unused = list(
+        db.scalars(
+            select(AdminRecoveryCode).where(
+                AdminRecoveryCode.user_id == user_id,
+                AdminRecoveryCode.used_at.is_(None),
+            )
+        ).all()
+    )
+    for row in unused:
+        if verify_recovery_code(raw_code, row.code_hash):
+            row.used_at = datetime.now(UTC)
+            return True
+    return False
 
 
 def get_current_admin(
@@ -118,9 +164,9 @@ def get_current_admin(
     return user
 
 
-def require_roles(*allowed_roles: str) -> Callable[..., User]:
+def require_permission(permission: str) -> Callable[..., User]:
     def dependency(user: User = Depends(get_current_admin)) -> User:  # noqa: B008
-        if user.role not in allowed_roles:
+        if not has_permission(user.role, permission):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient role permissions for this action.",
@@ -130,7 +176,34 @@ def require_roles(*allowed_roles: str) -> Callable[..., User]:
     return dependency
 
 
-# ---------------- Auth ----------------
+def _sync_product_lookups(db: Session, product: Product) -> None:
+    # Sync occasion lookup join table
+    occ = db.scalar(
+        select(Occasion).where(func.lower(Occasion.name) == product.occasion.strip().lower())
+    )
+    existing_occ = list(
+        db.scalars(select(ProductOccasion).where(ProductOccasion.product_id == product.id)).all()
+    )
+    for row in existing_occ:
+        db.delete(row)
+    if occ is not None:
+        db.add(ProductOccasion(product_id=product.id, occasion_id=occ.id))
+
+    existing_style = list(
+        db.scalars(select(ProductStyle).where(ProductStyle.product_id == product.id)).all()
+    )
+    for st_row in existing_style:
+        db.delete(st_row)
+    if product.style:
+        st = db.scalar(
+            select(Style).where(func.lower(Style.name) == product.style.strip().lower())
+        )
+        if st is not None:
+            db.add(ProductStyle(product_id=product.id, style_id=st.id))
+
+
+# ---------------- Auth & Sessions ----------------
+
 
 @router.post("/auth/login", response_model=AdminUserOut)
 def admin_login(
@@ -143,12 +216,11 @@ def admin_login(
     email = payload.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     now = datetime.now(UTC)
+    generic_err = "Invalid email, password, or verification code."
 
     if user is None or user.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email, password, or authenticator code.",
-        )
+        dummy_verify_password(payload.password)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=generic_err)
 
     if user.locked_until is not None:
         locked = (
@@ -157,56 +229,67 @@ def admin_login(
             else user.locked_until.replace(tzinfo=UTC)
         )
         if locked > now:
+            wait_sec = max(1, int((locked - now).total_seconds()))
             raise HTTPException(
                 status_code=status.HTTP_423_LOCKED,
-                detail="Account temporarily locked due to repeated failed attempts.",
+                detail=f"Account temporarily locked. Please wait {wait_sec} seconds and try again.",
             )
 
     if not verify_password(payload.password, user.password_hash):
         user.failed_login_attempts += 1
-        if user.failed_login_attempts >= MAX_FAILED_LOGINS:
-            user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+        lock_mins = lockout_duration_minutes(user.failed_login_attempts)
+        if lock_mins is not None:
+            user.locked_until = now + timedelta(minutes=lock_mins)
         db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email, password, or authenticator code.",
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=generic_err)
 
     if not user.totp_enabled or not user.totp_secret:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="TOTP 2FA is required for admin login.",
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=generic_err)
 
-    if not verify_totp_code(user.totp_secret, payload.totp_code):
+    used_recovery = False
+    code_ok = verify_totp_code(user.totp_secret, payload.totp_code)
+    if not code_ok:
+        used_recovery = _consume_recovery_code(db, user.id, payload.totp_code)
+        code_ok = used_recovery
+
+    if not code_ok:
         user.failed_login_attempts += 1
-        if user.failed_login_attempts >= MAX_FAILED_LOGINS:
-            user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+        lock_mins = lockout_duration_minutes(user.failed_login_attempts)
+        if lock_mins is not None:
+            user.locked_until = now + timedelta(minutes=lock_mins)
         db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email, password, or authenticator code.",
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=generic_err)
 
     user.failed_login_attempts = 0
     user.locked_until = None
     user.last_login_at = now
-    db.commit()
 
     access_token = create_access_token(user.id, user.role, settings)
-    refresh_token, jti = create_refresh_token(user.id, settings)
-    get_cache().set(f"refresh:active:{jti}", str(user.id), REFRESH_TTL_DAYS * 86400)
-    _set_auth_cookies(response, access_token, refresh_token)
-
-    record_audit_log(db, user, "login", "user", user.id, {"email": user.email}, request)
-    return AdminUserOut(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        status=user.status,
-        totp_enabled=user.totp_enabled,
+    refresh_token, jti, family_id = create_refresh_token(user.id, settings)
+    csrf_token = generate_csrf_token()
+    db.add(
+        AdminSession(
+            user_id=user.id,
+            jti=jti,
+            token_family_id=family_id,
+            ip_address=client_ip_from_request(request),
+            user_agent=request.headers.get("user-agent", "")[:255],
+            expires_at=now + timedelta(days=REFRESH_TTL_DAYS),
+        )
     )
+    db.commit()
+    _set_auth_cookies(response, access_token, refresh_token, csrf_token)
+
+    record_audit_log(
+        db,
+        user,
+        "login_recovery" if used_recovery else "login",
+        "user",
+        user.id,
+        after={"email": user.email, "used_recovery_code": used_recovery},
+        request=request,
+    )
+    return _to_user_out(user, csrf_token=csrf_token)
 
 
 @router.post("/auth/refresh", response_model=AdminUserOut)
@@ -219,40 +302,80 @@ def admin_refresh(
     raw = request.cookies.get(REFRESH_COOKIE_NAME)
     payload = decode_refresh_token(raw, settings) if raw else None
     if not payload or "sub" not in payload or "jti" not in payload:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token.")
+
+    old_jti = str(payload["jti"])
+    now = datetime.now(UTC)
+    session_row = db.scalar(select(AdminSession).where(AdminSession.jti == old_jti))
+    if session_row is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session not found.")
+
+    # Reuse detection: revoked token presented again -> revoke ENTIRE family!
+    if session_row.revoked_at is not None:
+        family_rows = list(
+            db.scalars(
+                select(AdminSession).where(
+                    AdminSession.token_family_id == session_row.token_family_id,
+                    AdminSession.revoked_at.is_(None),
+                )
+            ).all()
+        )
+        for row in family_rows:
+            row.revoked_at = now
+        db.commit()
+        _clear_auth_cookies(response)
+        actor = db.get(User, session_row.user_id)
+        record_audit_log(
+            db,
+            actor,
+            "refresh_reuse_detected",
+            "admin_session",
+            session_row.token_family_id,
+            after={"revoked_sessions": len(family_rows)},
+            request=request,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid refresh token.",
+            detail="Session revoked due to token reuse.",
         )
 
-    cache = get_cache()
-    old_jti = str(payload["jti"])
-    if cache.get(f"refresh:revoked:{old_jti}") is not None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token has already been rotated.",
-        )
+    exp = (
+        session_row.expires_at
+        if session_row.expires_at.tzinfo is not None
+        else session_row.expires_at.replace(tzinfo=UTC)
+    )
+    if exp <= now:
+        session_row.revoked_at = now
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired.")
 
     user = db.get(User, int(payload["sub"]))
     if user is None or user.status != "active":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid user.")
-
-    # Rotate: revoke old JTI and issue new pair.
-    cache.delete(f"refresh:active:{old_jti}")
-    cache.set(f"refresh:revoked:{old_jti}", "1", REFRESH_TTL_DAYS * 86400)
+        session_row.revoked_at = now
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account inactive.")
 
     new_access = create_access_token(user.id, user.role, settings)
-    new_refresh, new_jti = create_refresh_token(user.id, settings)
-    cache.set(f"refresh:active:{new_jti}", str(user.id), REFRESH_TTL_DAYS * 86400)
-    _set_auth_cookies(response, new_access, new_refresh)
-
-    return AdminUserOut(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        status=user.status,
-        totp_enabled=user.totp_enabled,
+    new_refresh, new_jti, fam_id = create_refresh_token(
+        user.id, settings, family_id=session_row.token_family_id
     )
+    csrf_token = request.cookies.get(CSRF_COOKIE_NAME) or generate_csrf_token()
+
+    session_row.revoked_at = now
+    session_row.replaced_by_jti = new_jti
+    db.add(
+        AdminSession(
+            user_id=user.id,
+            jti=new_jti,
+            token_family_id=fam_id,
+            ip_address=client_ip_from_request(request),
+            user_agent=request.headers.get("user-agent", "")[:255],
+            expires_at=now + timedelta(days=REFRESH_TTL_DAYS),
+        )
+    )
+    db.commit()
+    _set_auth_cookies(response, new_access, new_refresh, csrf_token)
+    return _to_user_out(user, csrf_token=csrf_token)
 
 
 @router.post("/auth/logout")
@@ -263,12 +386,14 @@ def admin_logout(
 ) -> dict[str, str]:
     settings = get_settings()
     raw = request.cookies.get(REFRESH_COOKIE_NAME)
+    now = datetime.now(UTC)
     if raw:
         payload = decode_refresh_token(raw, settings)
         if payload and "jti" in payload:
-            jti = str(payload["jti"])
-            get_cache().delete(f"refresh:active:{jti}")
-            get_cache().set(f"refresh:revoked:{jti}", "1", REFRESH_TTL_DAYS * 86400)
+            row = db.scalar(select(AdminSession).where(AdminSession.jti == str(payload["jti"])))
+            if row is not None and row.revoked_at is None:
+                row.revoked_at = now
+                db.commit()
 
     access = request.cookies.get(ACCESS_COOKIE_NAME)
     actor: User | None = None
@@ -278,78 +403,420 @@ def admin_logout(
             actor = db.get(User, int(ap["sub"]))
 
     _clear_auth_cookies(response)
-    record_audit_log(db, actor, "logout", "user", actor.id if actor else "unknown", None, request)
+    record_audit_log(db, actor, "logout", "user", actor.id if actor else "unknown", request=request)
     return {"status": "logged_out"}
 
 
-@router.get("/auth/me", response_model=AdminUserOut)
-def admin_me(user: User = Depends(get_current_admin)) -> AdminUserOut:  # noqa: B008
-    return AdminUserOut(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role,
-        status=user.status,
-        totp_enabled=user.totp_enabled,
+@router.post("/auth/logout-all")
+def admin_logout_all(
+    request: Request,
+    response: Response,
+    actor: User = Depends(get_current_admin),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    rows = list(
+        db.scalars(
+            select(AdminSession).where(
+                AdminSession.user_id == actor.id,
+                AdminSession.revoked_at.is_(None),
+            )
+        ).all()
     )
+    for row in rows:
+        row.revoked_at = now
+    db.commit()
+    _clear_auth_cookies(response)
+    record_audit_log(
+        db,
+        actor,
+        "logout_all",
+        "user",
+        actor.id,
+        after={"revoked_sessions": len(rows)},
+        request=request,
+    )
+    return {"status": "logged_out_all", "revoked_sessions": len(rows)}
+
+
+@router.get("/auth/me", response_model=AdminUserOut)
+def admin_me(
+    request: Request,
+    user: User = Depends(get_current_admin),  # noqa: B008
+) -> AdminUserOut:
+    return _to_user_out(user, csrf_token=request.cookies.get(CSRF_COOKIE_NAME))
+
+
+@router.get("/auth/sessions", response_model=list[AdminSessionOut])
+def admin_list_sessions(
+    request: Request,
+    actor: User = Depends(get_current_admin),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> list[AdminSessionOut]:
+    current_jti: str | None = None
+    raw = request.cookies.get(REFRESH_COOKIE_NAME)
+    if raw:
+        p = decode_refresh_token(raw, get_settings())
+        if p and "jti" in p:
+            current_jti = str(p["jti"])
+    now = datetime.now(UTC)
+    rows = list(
+        db.scalars(
+            select(AdminSession)
+            .where(
+                AdminSession.user_id == actor.id,
+                AdminSession.revoked_at.is_(None),
+                AdminSession.expires_at > now,
+            )
+            .order_by(AdminSession.created_at.desc())
+        ).all()
+    )
+    return [
+        AdminSessionOut(
+            public_id=r.public_id,
+            ip_address=r.ip_address,
+            user_agent=r.user_agent,
+            created_at=r.created_at,
+            expires_at=r.expires_at,
+            is_current=bool(current_jti and r.jti == current_jti),
+        )
+        for r in rows
+    ]
+
+
+@router.delete("/auth/sessions/{public_id}")
+def admin_revoke_session(
+    public_id: str,
+    request: Request,
+    actor: User = Depends(get_current_admin),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, str]:
+    row = db.scalar(
+        select(AdminSession).where(
+            AdminSession.public_id == public_id,
+            AdminSession.user_id == actor.id,
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    row.revoked_at = datetime.now(UTC)
+    db.commit()
+    record_audit_log(db, actor, "revoke_session", "admin_session", public_id, request=request)
+    return {"status": "revoked"}
+
+
+@router.post("/auth/2fa/setup")
+def admin_2fa_setup(
+    request: Request,
+    actor: User = Depends(get_current_admin),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, str]:
+    settings = get_settings()
+    secret = generate_totp_secret()
+    uri = build_totp_uri(secret, actor.email, settings.admin_totp_issuer)
+    qr_data_url = build_totp_qr_data_url(uri)
+    actor.totp_secret = secret
+    db.commit()
+    record_audit_log(db, actor, "2fa_setup_initiated", "user", actor.id, request=request)
+    return {"secret": secret, "otpauth_uri": uri, "qr_data_url": qr_data_url}
+
+
+@router.post("/auth/2fa/confirm")
+def admin_2fa_confirm(
+    payload: AdminTwoFactorConfirmRequest,
+    request: Request,
+    actor: User = Depends(get_current_admin),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    if not actor.totp_secret or not verify_totp_code(actor.totp_secret, payload.code):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid 6-digit authenticator code.",
+        )
+    actor.totp_enabled = True
+    # Replace old recovery codes with 10 fresh Argon2id-hashed codes.
+    old_codes = list(
+        db.scalars(select(AdminRecoveryCode).where(AdminRecoveryCode.user_id == actor.id)).all()
+    )
+    for row in old_codes:
+        db.delete(row)
+    plain_codes = generate_recovery_codes()
+    for code in plain_codes:
+        db.add(AdminRecoveryCode(user_id=actor.id, code_hash=hash_recovery_code(code)))
+    db.commit()
+    record_audit_log(
+        db,
+        actor,
+        "2fa_confirmed",
+        "user",
+        actor.id,
+        after={"totp_enabled": True, "recovery_codes_issued": len(plain_codes)},
+        request=request,
+    )
+    return {"totp_enabled": True, "recovery_codes": plain_codes}
+
+
+# ---------------- Dashboard & Lookups ----------------
+
+
+@router.get("/dashboard")
+def admin_dashboard(
+    _: User = Depends(require_permission("dashboard:read")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = today_start - timedelta(days=6)
+
+    today_orders = int(
+        db.scalar(
+            select(func.count(Order.id)).where(
+                Order.deleted_at.is_(None), Order.created_at >= today_start
+            )
+        )
+        or 0
+    )
+    today_revenue_paise = int(
+        db.scalar(
+            select(func.coalesce(func.sum(Order.total_paise), 0)).where(
+                Order.deleted_at.is_(None),
+                Order.created_at >= today_start,
+                Order.status.in_(("paid", "printing", "shipped", "delivered")),
+            )
+        )
+        or 0
+    )
+    week_orders = int(
+        db.scalar(
+            select(func.count(Order.id)).where(
+                Order.deleted_at.is_(None), Order.created_at >= week_start
+            )
+        )
+        or 0
+    )
+    week_revenue_paise = int(
+        db.scalar(
+            select(func.coalesce(func.sum(Order.total_paise), 0)).where(
+                Order.deleted_at.is_(None),
+                Order.created_at >= week_start,
+                Order.status.in_(("paid", "printing", "shipped", "delivered")),
+            )
+        )
+        or 0
+    )
+    pending_orders = int(
+        db.scalar(
+            select(func.count(Order.id)).where(
+                Order.deleted_at.is_(None),
+                Order.status.in_(("pending_payment", "whatsapp_enquiry", "paid", "printing")),
+            )
+        )
+        or 0
+    )
+    new_enquiries = (
+        int(
+            db.scalar(
+                select(func.count(StudioSetEnquiry.id)).where(StudioSetEnquiry.status == "new")
+            )
+            or 0
+        )
+        + int(
+            db.scalar(select(func.count(CustomEnquiry.id)).where(CustomEnquiry.status == "new"))
+            or 0
+        )
+        + int(
+            db.scalar(select(func.count(ContactMessage.id)).where(ContactMessage.status == "new"))
+            or 0
+        )
+    )
+
+    total_products = int(
+        db.scalar(select(func.count(Product.id)).where(Product.deleted_at.is_(None))) or 0
+    )
+    products_with_media = select(ProductMedia.product_id).distinct()
+    missing_photos = int(
+        db.scalar(
+            select(func.count(Product.id)).where(
+                Product.deleted_at.is_(None),
+                Product.status == "published",
+                Product.id.not_in(products_with_media),
+            )
+        )
+        or 0
+    )
+    missing_alt = int(
+        db.scalar(
+            select(func.count(MediaAsset.id)).where(
+                MediaAsset.deleted_at.is_(None),
+                or_(MediaAsset.alt_text.is_(None), func.length(func.trim(MediaAsset.alt_text)) < 3),
+            )
+        )
+        or 0
+    )
+    missing_seo = int(
+        db.scalar(
+            select(func.count(Product.id)).where(
+                Product.deleted_at.is_(None),
+                Product.status == "published",
+                or_(
+                    Product.seo_title.is_(None),
+                    Product.seo_description.is_(None),
+                    func.trim(Product.seo_title) == "",
+                    func.trim(Product.seo_description) == "",
+                ),
+            )
+        )
+        or 0
+    )
+
+    return {
+        "today_orders": today_orders,
+        "today_revenue_paise": today_revenue_paise,
+        "week_orders": week_orders,
+        "week_revenue_paise": week_revenue_paise,
+        "pending_orders": pending_orders,
+        "new_enquiries": new_enquiries,
+        "total_products": total_products,
+        "warnings": {
+            "products_missing_photos": missing_photos,
+            "media_missing_alt_text": missing_alt,
+            "products_missing_seo": missing_seo,
+        },
+    }
+
+
+@router.get("/lookups")
+def admin_lookups(
+    _: User = Depends(require_permission("products:read")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    occasions = db.scalars(
+        select(Occasion).order_by(Occasion.sort_order.asc(), Occasion.name.asc())
+    )
+    styles = db.scalars(select(Style).order_by(Style.sort_order.asc(), Style.name.asc()))
+    collections = db.scalars(
+        select(Collection).order_by(Collection.sort_order.asc(), Collection.name.asc())
+    )
+    return {
+        "occasions": [{"id": o.id, "slug": o.slug, "name": o.name} for o in occasions],
+        "styles": [{"id": s.id, "slug": s.slug, "name": s.name} for s in styles],
+        "collections": [{"id": c.id, "slug": c.slug, "name": c.name} for c in collections],
+    }
 
 
 # ---------------- Products & Variants ----------------
 
+
+def _serialize_product(p: Product) -> dict[str, Any]:
+    return {
+        "id": p.id,
+        "public_id": p.public_id,
+        "slug": p.slug,
+        "name": p.name,
+        "occasion": p.occasion,
+        "style": p.style,
+        "badge": p.badge,
+        "short_description": p.short_description,
+        "description": p.description,
+        "seo_title": p.seo_title,
+        "seo_description": p.seo_description,
+        "starting_price_paise": p.starting_price_paise,
+        "is_featured": p.is_featured,
+        "status": p.status,
+        "variants": [
+            {
+                "id": v.id,
+                "sku": v.sku,
+                "size_label": v.size_label,
+                "width_ft": v.width_ft,
+                "height_ft": v.height_ft,
+                "price_paise": v.price_paise,
+                "stock_qty": v.stock_qty,
+                "sort_order": v.sort_order,
+                "status": v.status,
+            }
+            for v in sorted(p.variants, key=lambda x: (x.sort_order, x.id))
+        ],
+        "media": [
+            {
+                "id": m.id,
+                "storage_key": m.storage_key or m.object_key,
+                "object_key": m.object_key,
+                "public_url": media_url(m.storage_key or m.object_key),
+                "alt_text": m.alt_text,
+                "sort_order": m.sort_order,
+            }
+            for m in sorted(p.media_assets, key=lambda x: (x.sort_order, x.id))
+            if m.deleted_at is None
+        ],
+    }
+
+
 @router.get("/products")
 def admin_list_products(
-    _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
+    q: str | None = None,
+    status_filter: str | None = Query(default=None, alias="status"),
+    occasion: str | None = None,
+    before_id: int | None = None,
+    limit: int = Query(default=30, ge=1, le=100),
+    _: User = Depends(require_permission("products:read")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
-) -> list[dict[str, Any]]:
-    products = list(
+) -> dict[str, Any]:
+    stmt = (
+        select(Product)
+        .where(Product.deleted_at.is_(None))
+        .options(selectinload(Product.variants), selectinload(Product.media_assets))
+    )
+    if before_id is not None:
+        stmt = stmt.where(Product.id < before_id)
+    if status_filter:
+        stmt = stmt.where(Product.status == status_filter)
+    if occasion:
+        stmt = stmt.where(func.lower(Product.occasion) == occasion.strip().lower())
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Product.name.ilike(like), Product.slug.ilike(like)))
+
+    rows = list(db.scalars(stmt.order_by(Product.id.desc()).limit(limit + 1)).all())
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    return {
+        "items": [_serialize_product(p) for p in page_rows],
+        "next_cursor": page_rows[-1].id if has_more and page_rows else None,
+        "has_more": has_more,
+    }
+
+
+@router.get("/products/{product_id}")
+def admin_get_product(
+    product_id: int,
+    _: User = Depends(require_permission("products:read")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    product = db.scalar(
+        select(Product)
+        .where(Product.id == product_id, Product.deleted_at.is_(None))
+        .options(selectinload(Product.variants), selectinload(Product.media_assets))
+    )
+    if product is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
+    data = _serialize_product(product)
+    col_slugs = list(
         db.scalars(
-            select(Product)
-            .options(selectinload(Product.variants), selectinload(Product.media_assets))
-            .order_by(Product.id.desc())
+            select(Collection.slug)
+            .join(ProductCollection, ProductCollection.collection_id == Collection.id)
+            .where(ProductCollection.product_id == product.id)
         ).all()
     )
-    storage = get_storage_adapter()
-    return [
-        {
-            "id": p.id,
-            "slug": p.slug,
-            "name": p.name,
-            "occasion": p.occasion,
-            "style": p.style,
-            "badge": p.badge,
-            "short_description": p.short_description,
-            "starting_price_paise": p.starting_price_paise,
-            "is_featured": p.is_featured,
-            "status": p.status,
-            "variants": [
-                {
-                    "id": v.id,
-                    "sku": v.sku,
-                    "size_label": v.size_label,
-                    "price_paise": v.price_paise,
-                    "status": v.status,
-                }
-                for v in sorted(p.variants, key=lambda x: (x.sort_order, x.id))
-            ],
-            "media": [
-                {
-                    "id": m.id,
-                    "object_key": m.object_key,
-                    "public_url": storage.get_public_url(m.object_key),
-                    "alt_text": m.alt_text,
-                }
-                for m in sorted(p.media_assets, key=lambda x: (x.sort_order, x.id))
-            ],
-        }
-        for p in products
-    ]
+    data["collection_slugs"] = col_slugs
+    return data
 
 
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def admin_create_product(
     payload: AdminProductCreate,
     request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
+    actor: User = Depends(require_permission("products:write")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> dict[str, Any]:
     existing = db.scalar(select(Product).where(Product.slug == payload.slug))
@@ -368,12 +835,15 @@ def admin_create_product(
         short_description=payload.short_description.strip(),
         description=payload.description.strip() if payload.description else None,
         hsn_code=payload.hsn_code.strip(),
+        seo_title=payload.seo_title.strip() if payload.seo_title else None,
+        seo_description=payload.seo_description.strip() if payload.seo_description else None,
         starting_price_paise=payload.starting_price_paise,
         is_featured=payload.is_featured,
         status=payload.status,
     )
     db.add(product)
     db.flush()
+    _sync_product_lookups(db, product)
 
     for idx, v in enumerate(payload.variants):
         db.add(
@@ -384,6 +854,7 @@ def admin_create_product(
                 width_ft=v.width_ft,
                 height_ft=v.height_ft,
                 price_paise=v.price_paise,
+                stock_qty=v.stock_qty,
                 sort_order=v.sort_order or idx,
                 status=v.status,
             )
@@ -394,9 +865,7 @@ def admin_create_product(
             select(Collection).where(Collection.slug.in_(payload.collection_slugs))
         ).all()
         for idx, col in enumerate(cols):
-            db.add(
-                ProductCollection(product_id=product.id, collection_id=col.id, sort_order=idx)
-            )
+            db.add(ProductCollection(product_id=product.id, collection_id=col.id, sort_order=idx))
 
     db.commit()
     db.refresh(product)
@@ -406,10 +875,16 @@ def admin_create_product(
         "create",
         "product",
         product.id,
-        {"slug": product.slug, "status": product.status},
-        request,
+        after={"slug": product.slug, "name": product.name, "status": product.status},
+        request=request,
     )
-    return {"id": product.id, "slug": product.slug, "name": product.name, "status": product.status}
+    return {
+        "id": product.id,
+        "public_id": product.public_id,
+        "slug": product.slug,
+        "name": product.name,
+        "status": product.status,
+    }
 
 
 @router.patch("/products/{product_id}")
@@ -417,19 +892,86 @@ def admin_update_product(
     product_id: int,
     payload: AdminProductUpdate,
     request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
+    actor: User = Depends(require_permission("products:write")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> dict[str, Any]:
     product = db.get(Product, product_id)
-    if product is None:
+    if product is None or product.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
 
     changes = payload.model_dump(exclude_unset=True)
+    collection_slugs = changes.pop("collection_slugs", None)
+    before = {k: getattr(product, k) for k in changes}
+    old_slug = product.slug
+
+    if "slug" in changes and changes["slug"] != old_slug:
+        conflict = db.scalar(
+            select(Product).where(Product.slug == changes["slug"], Product.id != product.id)
+        )
+        if conflict is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Product slug '{changes['slug']}' already exists.",
+            )
+        from_path = f"/product/{old_slug}"
+        to_path = f"/product/{changes['slug']}"
+        existing_redir = db.scalar(select(Redirect).where(Redirect.from_path == from_path))
+        if existing_redir is None:
+            db.add(Redirect(from_path=from_path, to_path=to_path, status_code=301, is_active=True))
+        else:
+            existing_redir.to_path = to_path
+            existing_redir.is_active = True
+
     for field, value in changes.items():
         setattr(product, field, value)
+
+    if "occasion" in changes or "style" in changes:
+        _sync_product_lookups(db, product)
+
+    if collection_slugs is not None:
+        old_links = list(
+            db.scalars(
+                select(ProductCollection).where(ProductCollection.product_id == product.id)
+            ).all()
+        )
+        for lnk in old_links:
+            db.delete(lnk)
+        if collection_slugs:
+            cols = db.scalars(select(Collection).where(Collection.slug.in_(collection_slugs))).all()
+            for idx, col in enumerate(cols):
+                db.add(
+                    ProductCollection(product_id=product.id, collection_id=col.id, sort_order=idx)
+                )
+
     db.commit()
-    record_audit_log(db, actor, "update", "product", product.id, changes, request)
+    after = {k: getattr(product, k) for k in changes}
+    record_audit_log(
+        db, actor, "update", "product", product.id, before=before, after=after, request=request
+    )
     return {"id": product.id, "slug": product.slug, "status": product.status}
+
+
+@router.post("/products/bulk-status")
+def admin_bulk_product_status(
+    payload: AdminBulkStatusRequest,
+    request: Request,
+    actor: User = Depends(require_permission("products:write")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    rows = list(db.scalars(select(Product).where(Product.id.in_(payload.product_ids))).all())
+    for p in rows:
+        p.status = payload.status
+    db.commit()
+    record_audit_log(
+        db,
+        actor,
+        "bulk_status",
+        "product",
+        f"{len(rows)}_items",
+        after={"product_ids": [p.id for p in rows], "status": payload.status},
+        request=request,
+    )
+    return {"updated": len(rows), "status": payload.status}
 
 
 @router.post("/products/{product_id}/variants", status_code=status.HTTP_201_CREATED)
@@ -437,7 +979,7 @@ def admin_create_variant(
     product_id: int,
     payload: AdminVariantCreate,
     request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
+    actor: User = Depends(require_permission("products:write")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> dict[str, Any]:
     product = db.get(Product, product_id)
@@ -450,6 +992,7 @@ def admin_create_variant(
         width_ft=payload.width_ft,
         height_ft=payload.height_ft,
         price_paise=payload.price_paise,
+        stock_qty=payload.stock_qty,
         sort_order=payload.sort_order,
         status=payload.status,
     )
@@ -457,9 +1000,20 @@ def admin_create_variant(
     db.commit()
     db.refresh(variant)
     record_audit_log(
-        db, actor, "create", "product_variant", variant.id, {"sku": variant.sku}, request
+        db,
+        actor,
+        "create",
+        "product_variant",
+        variant.id,
+        after={"sku": variant.sku, "price_paise": variant.price_paise},
+        request=request,
     )
-    return {"id": variant.id, "sku": variant.sku, "price_paise": variant.price_paise}
+    return {
+        "id": variant.id,
+        "sku": variant.sku,
+        "price_paise": variant.price_paise,
+        "stock_qty": variant.stock_qty,
+    }
 
 
 @router.patch("/variants/{variant_id}")
@@ -467,490 +1021,50 @@ def admin_update_variant(
     variant_id: int,
     payload: AdminVariantUpdate,
     request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
+    actor: User = Depends(require_permission("products:write")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> dict[str, Any]:
     variant = db.get(ProductVariant, variant_id)
     if variant is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Variant not found.")
     changes = payload.model_dump(exclude_unset=True)
+    before = {k: getattr(variant, k) for k in changes}
     for field, value in changes.items():
         setattr(variant, field, value)
     db.commit()
-    record_audit_log(db, actor, "update", "product_variant", variant.id, changes, request)
-    return {"id": variant.id, "sku": variant.sku, "price_paise": variant.price_paise}
-
-
-# ---------------- Collections ----------------
-
-@router.get("/collections")
-def admin_list_collections(
-    _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> list[dict[str, Any]]:
-    cols = db.scalars(select(Collection).order_by(Collection.sort_order.asc(), Collection.id.asc()))
-    return [
-        {
-            "id": c.id,
-            "slug": c.slug,
-            "name": c.name,
-            "intro_copy": c.intro_copy,
-            "sort_order": c.sort_order,
-            "status": c.status,
-        }
-        for c in cols
-    ]
-
-
-@router.post("/collections", status_code=status.HTTP_201_CREATED)
-def admin_create_collection(
-    payload: AdminCollectionCreate,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    col = Collection(**payload.model_dump())
-    db.add(col)
-    db.commit()
-    db.refresh(col)
-    record_audit_log(db, actor, "create", "collection", col.id, {"slug": col.slug}, request)
-    return {"id": col.id, "slug": col.slug, "name": col.name}
-
-
-@router.patch("/collections/{collection_id}")
-def admin_update_collection(
-    collection_id: int,
-    payload: AdminCollectionUpdate,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    col = db.get(Collection, collection_id)
-    if col is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found.")
-    changes = payload.model_dump(exclude_unset=True)
-    for field, value in changes.items():
-        setattr(col, field, value)
-    db.commit()
-    record_audit_log(db, actor, "update", "collection", col.id, changes, request)
-    return {"id": col.id, "slug": col.slug, "status": col.status}
-
-
-# ---------------- Media ----------------
-
-@router.get("/media")
-def admin_list_media(
-    _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> list[dict[str, Any]]:
-    storage = get_storage_adapter()
-    rows = db.scalars(select(MediaAsset).order_by(MediaAsset.id.desc()).limit(100))
-    return [
-        {
-            "id": m.id,
-            "object_key": m.object_key,
-            "public_url": storage.get_public_url(m.object_key),
-            "alt_text": m.alt_text,
-            "product_id": m.product_id,
-            "sort_order": m.sort_order,
-            "status": m.status,
-        }
-        for m in rows
-    ]
-
-
-@router.post("/media/upload-url", response_model=SignedUploadResponse)
-def admin_media_upload_url(
-    payload: SignedUploadRequest,
-    _: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-) -> SignedUploadResponse:
-    settings = get_settings()
-    allowed = ALLOWED_IMAGE_MIMES if payload.asset_type == "images" else ALLOWED_VIDEO_MIMES
-    if payload.content_type not in allowed:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Unsupported media content type.",
-        )
-    if payload.max_bytes > settings.media_max_upload_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail="File exceeds max upload size.",
-        )
-    now = datetime.now(UTC)
-    asset_id = payload.asset_id or uuid4().hex[:16]
-    ext = payload.ext.lower().lstrip(".")
-    object_key = f"media/{payload.asset_type}/{now:%Y}/{now:%m}/{asset_id}/{payload.variant}.{ext}"
-    spec = get_storage_adapter().create_signed_upload(
-        object_key=object_key,
-        content_type=payload.content_type,
-        max_bytes=payload.max_bytes,
-    )
-    return SignedUploadResponse(
-        driver=spec.driver,
-        object_key=spec.object_key,
-        upload_url=spec.upload_url,
-        method=spec.method,
-        headers=spec.headers,
-        expires_at=spec.expires_at,
-        public_url=spec.public_url,
-    )
-
-
-@router.post("/media/register", status_code=status.HTTP_201_CREATED)
-def admin_register_media(
-    payload: AdminMediaRegister,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    asset = upsert_media_asset(
-        db,
-        MediaAssetRegisterRequest(
-            object_key=payload.object_key,
-            asset_type=payload.asset_type,
-            mime_type=payload.mime_type,
-            width=payload.width,
-            height=payload.height,
-            alt_text=payload.alt_text.strip(),
-            product_id=payload.product_id,
-            sort_order=payload.sort_order,
-            status=payload.status,
-        ),
-    )
+    after = {k: getattr(variant, k) for k in changes}
     record_audit_log(
         db,
         actor,
-        "register",
-        "media_asset",
-        asset.id,
-        {"object_key": asset.object_key, "product_id": asset.product_id},
-        request,
+        "update",
+        "product_variant",
+        variant.id,
+        before=before,
+        after=after,
+        request=request,
     )
     return {
-        "id": asset.id,
-        "object_key": asset.object_key,
-        "public_url": get_storage_adapter().get_public_url(asset.object_key),
-        "alt_text": asset.alt_text,
-        "product_id": asset.product_id,
+        "id": variant.id,
+        "sku": variant.sku,
+        "price_paise": variant.price_paise,
+        "stock_qty": variant.stock_qty,
     }
 
 
-@router.patch("/media/{media_id}")
-def admin_update_media(
-    media_id: int,
-    payload: AdminMediaUpdate,
+@router.delete("/variants/{variant_id}")
+def admin_delete_variant(
+    variant_id: int,
     request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    asset = db.get(MediaAsset, media_id)
-    if asset is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media asset not found.")
-    changes = payload.model_dump(exclude_unset=True)
-    for field, value in changes.items():
-        setattr(asset, field, value)
-    db.commit()
-    record_audit_log(db, actor, "update", "media_asset", asset.id, changes, request)
-    return {"id": asset.id, "product_id": asset.product_id, "alt_text": asset.alt_text}
-
-
-# ---------------- Orders ----------------
-
-@router.get("/orders")
-def admin_list_orders(
-    before_id: int | None = None,
-    limit: int = 50,
-    _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> list[dict[str, Any]]:
-    capped = max(1, min(limit, 100))
-    stmt = select(Order).where(Order.deleted_at.is_(None))
-    if before_id is not None:
-        stmt = stmt.where(Order.id < before_id)
-    orders = db.scalars(stmt.order_by(Order.id.desc()).limit(capped))
-    return [
-        {
-            "id": o.id,
-            "public_id": o.public_id,
-            "order_number": o.order_number,
-            "customer_name": o.customer_name,
-            "customer_phone": o.customer_phone,
-            "status": o.status,
-            "payment_method": o.payment_method,
-            "total_paise": o.total_paise,
-            "invoice_number": o.invoice_number,
-            "created_at": o.created_at.isoformat() if o.created_at else None,
-        }
-        for o in orders
-    ]
-
-
-@router.patch("/orders/{order_id}/status")
-def admin_update_order_status(
-    order_id: int,
-    payload: AdminOrderStatusUpdate,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    order = db.get(Order, order_id)
-    if order is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
-    previous = order.status
-    order.status = payload.status
-    if payload.status == "delivered" and order.delivered_at is None:
-        order.delivered_at = datetime.now(UTC)
-    db.commit()
-    record_audit_log(
-        db,
-        actor,
-        "status_change",
-        "order",
-        order.id,
-        {"order_number": order.order_number, "from": previous, "to": payload.status},
-        request,
-    )
-    return {"id": order.id, "order_number": order.order_number, "status": order.status}
-
-
-# ---------------- Enquiries ----------------
-
-@router.get("/enquiries")
-def admin_list_enquiries(
-    _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, list[dict[str, Any]]]:
-    studio = db.scalars(select(StudioSetEnquiry).order_by(StudioSetEnquiry.id.desc()).limit(50))
-    custom = db.scalars(select(CustomEnquiry).order_by(CustomEnquiry.id.desc()).limit(50))
-    contact = db.scalars(select(ContactMessage).order_by(ContactMessage.id.desc()).limit(50))
-    return {
-        "studio": [
-            {
-                "id": e.id,
-                "name": e.name,
-                "phone": e.phone,
-                "city": e.city,
-                "set_tier": e.set_tier,
-                "status": e.status,
-            }
-            for e in studio
-        ],
-        "custom": [
-            {
-                "id": e.id,
-                "name": e.name,
-                "phone": e.phone,
-                "theme_or_design": e.theme_or_design,
-                "size": f"{e.width_ft}x{e.height_ft} ft",
-                "city": e.city,
-                "status": e.status,
-            }
-            for e in custom
-        ],
-        "contact": [
-            {
-                "id": e.id,
-                "name": e.name,
-                "phone": e.phone,
-                "message": e.message,
-                "status": e.status,
-            }
-            for e in contact
-        ],
-    }
-
-
-@router.patch("/enquiries/{kind}/{enquiry_id}")
-def admin_update_enquiry(
-    kind: str,
-    enquiry_id: int,
-    payload: AdminEnquiryStatusUpdate,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    record: StudioSetEnquiry | CustomEnquiry | ContactMessage | None
-    if kind == "studio":
-        record = db.get(StudioSetEnquiry, enquiry_id)
-    elif kind == "custom":
-        record = db.get(CustomEnquiry, enquiry_id)
-    elif kind == "contact":
-        record = db.get(ContactMessage, enquiry_id)
-    else:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid enquiry kind.")
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Enquiry not found.")
-    previous = record.status
-    record.status = payload.status
-    if isinstance(record, StudioSetEnquiry) and payload.admin_notes is not None:
-        record.admin_notes = payload.admin_notes
-    db.commit()
-    record_audit_log(
-        db,
-        actor,
-        "status_change",
-        f"enquiry_{kind}",
-        record.id,
-        {"from": previous, "to": payload.status},
-        request,
-    )
-    return {"id": record.id, "kind": kind, "status": record.status}
-
-
-# ---------------- Reviews ----------------
-
-@router.get("/reviews")
-def admin_list_reviews(
-    _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> list[dict[str, Any]]:
-    rows = db.scalars(select(Review).order_by(Review.id.desc()).limit(100))
-    return [
-        {
-            "id": r.id,
-            "product_id": r.product_id,
-            "reviewer_name": r.reviewer_name,
-            "rating": r.rating,
-            "body": r.body,
-            "status": r.status,
-            "is_verified_purchase": r.is_verified_purchase,
-        }
-        for r in rows
-    ]
-
-
-@router.patch("/reviews/{review_id}")
-def admin_moderate_review(
-    review_id: int,
-    payload: AdminReviewModeration,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    review = db.get(Review, review_id)
-    if review is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found.")
-    previous = review.status
-    review.status = payload.status
-    db.commit()
-    record_audit_log(
-        db,
-        actor,
-        "moderate",
-        "review",
-        review.id,
-        {"from": previous, "to": payload.status},
-        request,
-    )
-    return {"id": review.id, "status": review.status}
-
-
-# ---------------- Redirects ----------------
-
-@router.get("/redirects")
-def admin_list_redirects(
-    _: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> list[dict[str, Any]]:
-    rows = db.scalars(select(Redirect).order_by(Redirect.id.desc()))
-    return [
-        {
-            "id": r.id,
-            "from_path": r.from_path,
-            "to_path": r.to_path,
-            "status_code": r.status_code,
-            "is_active": r.is_active,
-            "hit_count": r.hit_count,
-        }
-        for r in rows
-    ]
-
-
-@router.post("/redirects", status_code=status.HTTP_201_CREATED)
-def admin_create_redirect(
-    payload: AdminRedirectCreate,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    redir = Redirect(**payload.model_dump())
-    db.add(redir)
-    db.commit()
-    db.refresh(redir)
-    record_audit_log(
-        db,
-        actor,
-        "create",
-        "redirect",
-        redir.id,
-        {"from_path": redir.from_path, "to_path": redir.to_path},
-        request,
-    )
-    return {"id": redir.id, "from_path": redir.from_path, "to_path": redir.to_path}
-
-
-@router.patch("/redirects/{redirect_id}")
-def admin_update_redirect(
-    redirect_id: int,
-    payload: AdminRedirectUpdate,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> dict[str, Any]:
-    redir = db.get(Redirect, redirect_id)
-    if redir is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Redirect not found.")
-    changes = payload.model_dump(exclude_unset=True)
-    for field, value in changes.items():
-        setattr(redir, field, value)
-    db.commit()
-    record_audit_log(db, actor, "update", "redirect", redir.id, changes, request)
-    return {"id": redir.id, "from_path": redir.from_path, "to_path": redir.to_path}
-
-
-@router.delete("/redirects/{redirect_id}")
-def admin_delete_redirect(
-    redirect_id: int,
-    request: Request,
-    actor: User = Depends(require_roles("owner", "admin")),  # noqa: B008
+    actor: User = Depends(require_permission("products:write")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> dict[str, str]:
-    redir = db.get(Redirect, redirect_id)
-    if redir is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Redirect not found.")
-    from_path = redir.from_path
-    db.delete(redir)
+    variant = db.get(ProductVariant, variant_id)
+    if variant is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Variant not found.")
+    sku = variant.sku
+    db.delete(variant)
     db.commit()
     record_audit_log(
-        db, actor, "delete", "redirect", redirect_id, {"from_path": from_path}, request
+        db, actor, "delete", "product_variant", variant_id, before={"sku": sku}, request=request
     )
     return {"status": "deleted"}
-
-
-# ---------------- Audit log ----------------
-
-@router.get("/audit-log", response_model=list[AuditLogOut])
-def admin_audit_log(
-    before_id: int | None = None,
-    limit: int = 50,
-    _: User = Depends(require_roles("owner", "admin")),  # noqa: B008
-    db: Session = Depends(get_db),  # noqa: B008
-) -> list[AuditLogOut]:
-    capped = max(1, min(limit, 100))
-    stmt = select(AuditLog)
-    if before_id is not None:
-        stmt = stmt.where(AuditLog.id < before_id)
-    rows = db.scalars(stmt.order_by(AuditLog.id.desc()).limit(capped))
-    return [
-        AuditLogOut(
-            id=row.id,
-            actor_user_id=row.actor_user_id,
-            action=row.action,
-            entity_type=row.entity_type,
-            entity_id=row.entity_id,
-            changes_json=row.changes_json,
-            ip_address=row.ip_address,
-            created_at=row.created_at,
-        )
-        for row in rows
-    ]

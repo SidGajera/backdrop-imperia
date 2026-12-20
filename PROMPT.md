@@ -176,7 +176,43 @@ STEP 7. Studio sets, Custom size, About, Contact, FAQ, Policies and 404 matching
 
 ## Step 8: Admin panel with 2FA
 ```
-STEP 8. /admin with argon2 login and TOTP 2FA, httpOnly Secure SameSite=Strict cookie with refresh rotation, role permissions, audit log on every write. Screens: products and variants, collections, media upload with required alt text, orders with status changes, enquiries (new, quoted, won, lost), review moderation, redirects. Done when I can add a product with photos, see it live on the shop, and change an order status, all logged.
+STEP 8: ADMIN PANEL. Read PROMPT.md sections 1.4, 1.5, 1.6, 1.8, 1.11, 1.13, 1.14 and 1.15 first. The admin must not slow the storefront: it lives under its own route group in /web with its own layout, and storefront JS budgets (1.10) must still pass.
+
+1. AUTH AND SECURITY
+- Admin at the path from admin_url() (config), noindex, disallowed in robots.txt, never in the sitemap. API under /api/v1/admin, separate router, every route behind an auth dependency.
+- Argon2id passwords. TOTP 2FA mandatory (setup with QR, 10 one-time recovery codes stored hashed). JWT in httpOnly Secure SameSite=Strict cookie, short access token, refresh rotation with reuse detection, logout everywhere, session list.
+- CSRF token on every write, rate limit and lockout with backoff on login and 2FA, generic error messages, no user enumeration. Password reset only by a super admin in v1.
+- Roles: owner, manager, support, content. Permission matrix enforced on the API (not only hidden in the UI). Document it in docs/ADMIN.md.
+- Audit log on every write: who, what, entity, before and after (no secrets), IP, time. Read only audit log screen with filters and keyset pagination.
+
+2. SCREENS (desktop first, usable on a phone, matching the storefront brand tokens)
+- Dashboard: today and 7 day orders, revenue, pending orders, new enquiries, low data warnings (products without photos, alt text or SEO fields).
+- Products and variants: list with search, filters, bulk status change, keyset pagination; create and edit with name, slug, description, occasion and style (lookup tables), collections, sizes with price in rupees (stored as paise), SKU, stock, SEO title and description, status (draft, live, archived). Slug uniqueness check and auto redirect on slug change.
+- Media library and uploader: drag and drop, multiple files, progress, server side validation (content type, size, checksum, EXIF GPS stripped, ClamAV hook), required alt text, sort order and primary image per product. Files are written by the media pipeline into the 1.15 layout and only the relative storage_key is saved. Show thumbnails via media_url(). Deleting a file removes the disk files and rows together, with confirmation.
+- Collections: name, slug, intro copy, SEO fields, ordering.
+- Orders: list with filters (status, date, payment), order detail, status changes with allowed transitions only, internal notes, resend invoice, refund recorded manually (no money movement from admin in v1), print friendly invoice and packing slip, CSV export.
+- Enquiries and leads (studio sets, custom size, contact): status new, quoted, won, lost, notes, assigned to, WhatsApp click to chat link prefilled.
+- Reviews: moderation queue (approve, hide), only verified purchase reviews are shown on the storefront.
+- Redirects: from, to, status code, hit count, CSV import.
+- Coupons: code, type, value, minimum order, validity, usage limit.
+- Customers: read only list and detail with orders, with privacy aware masking.
+- Site settings: seller legal name, address, GSTIN, grievance officer, contact, WhatsApp number (feeds site-config values used by the storefront, no code edit needed).
+- Admin users: create, change role, disable, force 2FA reset (owner only).
+
+3. QUALITY AND UX (apply 1.11 and 1.14)
+- Every screen has loading skeletons, error boundary with retry, empty state, inline validation in plain language, disabled submit buttons while saving, success toasts, unsaved changes warning, confirmation for destructive actions.
+- Accessible: keyboard operable tables and forms, labels, focus states, WCAG 2.2 AA.
+- Fast: server side pagination and filters, indexed queries only (check with EXPLAIN), no N+1.
+- All URLs from urls.ts and urls.py, all endpoints from api-routes.ts. No hardcoded URLs.
+
+4. TESTS
+- API tests on real MySQL for auth, 2FA, lockout, refresh rotation and reuse detection, permission matrix (each role against each endpoint), audit log written on every write, CSRF rejection, upload validation.
+- Playwright: login with 2FA, create a product with 2 photos, see it live on the shop, edit price, change an order status through allowed transitions, enquiry status change, log out. Run at 1360 and 390 widths.
+
+5. DOCS (same commit)
+- docs/ADMIN.md (screens, roles, permission matrix, recovery steps, how to create the first owner with a CLI script scripts/create_owner), README.md, PROMPT.md change log, .env.example.
+
+Deliver: files changed, migrations, permission matrix table, test output on real MySQL, screenshots of dashboard, product edit, media library and orders at 1360 and 390 widths. Then wait.
 ```
 
 ## Step 9: SEO
@@ -301,6 +337,8 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-20: Implemented Step 8 Admin Panel (`0005_admin_v2`, 4-role RBAC matrix, TOTP QR + 10 hashed recovery codes, refresh rotation with family reuse detection, double-submit CSRF, sanitized before/after audit log, 14 responsive admin screens, sharded multipart uploader, `scripts/create_owner`, `api/tests/test_admin_v2.py`, `web/tests/e2e/admin-v2.spec.ts`, `docs/ADMIN.md`).
+- 2026-12-20: Expanded Step 8 (admin panel): roles and permission matrix, recovery codes, refresh reuse detection, media library using the 1.15 layout, full screen list, tests, docs/ADMIN.md.
 - 2026-12-20: Implemented Step 16: top-level sharded `/media` layout (`MEDIA_ROOT=./media`), `api/app/core/media_paths.py` using `sha256(public_id.lower())[:2]` (256 buckets, avoiding ULID `01` collision), migration `0004_media_assets_indexes`, `scripts/media_reorganize`, `scripts/media_find`, `scripts/media_move`, extended `scripts/verify_media` folder health checks, updated Nginx configs, and `api/tests/test_media_structure.py`.
 - 2026-12-20: Added 1.15 (media folder inside the project, separate, sharded, DB is the search index) and Step 16 (media structure, reorganize, find and move scripts).
 - 2026-12-20: Added 1.14 runtime verification rule (nothing is done until the site crawl passes, loaders and error boundaries required) and Step 15 (diagnose and fix whole site). Reported bugs: product click server error, broken logo, empty hero, no loaders.

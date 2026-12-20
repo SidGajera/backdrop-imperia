@@ -103,7 +103,14 @@ Inside the project, outside `web/` and `api/`, gitignored (except `.gitkeep`, `R
 ## Rules that never change
 No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in git. No hardcoded URLs. No em dashes in website copy.
 
+## Admin panel
+- Lives at `/admin` (isolated Next.js route group & layout, `noindex`, disallowed in `robots.txt`, never in `sitemap.xml`).
+- Create the first owner with Argon2id password, TOTP 2FA, and 10 recovery codes:
+  `api/.venv/bin/python scripts/create_owner.py --email owner@example.com --name "Store Owner"`
+- Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
+
 ## Change log
+- 2026-12-20: Implemented Step 8 Admin Panel (4-role RBAC, Argon2id + mandatory TOTP 2FA + 10 recovery codes, session reuse detection, CSRF double-submit token, sanitized before/after audit log, 14 admin screens, multipart sharded media uploader, real MySQL & Playwright tests, `docs/ADMIN.md`).
 - 2026-12-20: Media folder rules (sharded layout, media_find, media_move, folder health checks).
 - 2026-12-20: Added runtime verification rule and Step 15 (diagnose and fix whole site, site crawl test, loaders, error pages).
 - 2026-12-20: Every file stored as a relative path row, dedicated URL files, verify_media check.
