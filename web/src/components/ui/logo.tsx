@@ -1,4 +1,6 @@
 import Image from "next/image";
+import logoHorizontalLight from "../../../public/brand/logo-horizontal-light.png";
+import logoHorizontalDark from "../../../public/brand/logo-horizontal.png";
 import { cn } from "@/lib/cn";
 import { siteConfig } from "@/lib/site-config";
 
@@ -8,27 +10,19 @@ type LogoProps = {
   className?: string;
 };
 
-const INTRINSIC_WIDTH = 2084;
-const INTRINSIC_HEIGHT = 298;
-
 export function Logo({
   tone = "light",
   priority = false,
   className,
 }: LogoProps) {
-  const src =
-    tone === "dark"
-      ? "/brand/logo-horizontal-light.png"
-      : "/brand/logo-horizontal.png";
+  const src = tone === "dark" ? logoHorizontalLight : logoHorizontalDark;
 
   return (
     <Image
       src={src}
       alt={siteConfig.brand.name}
-      width={INTRINSIC_WIDTH}
-      height={INTRINSIC_HEIGHT}
       priority={priority}
-      sizes="(max-width: 640px) 170px, (max-width: 1024px) 200px, 240px"
+      unoptimized
       className={cn("w-auto", className ?? "h-[22px] sm:h-[26px] xl:h-[30px]")}
     />
   );
