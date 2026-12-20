@@ -20,7 +20,9 @@ test-results/
 # media files never go in git
 media/originals/*
 media/derived/*
+media/manifests/*.json
 !media/originals/.gitkeep
 !media/derived/.gitkeep
 !media/derived/images/.gitkeep
 !media/derived/video/.gitkeep
+!media/manifests/.gitkeep

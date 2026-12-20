@@ -37,11 +37,11 @@ API_DIR = REPO_ROOT / "api"
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
-from app.core.config import get_settings  # noqa: E402
-from app.core.database import get_session_factory  # noqa: E402
-from app.integrations.storage import StorageAdapter, get_storage_adapter  # noqa: E402
-from app.repositories.media import upsert_media_asset  # noqa: E402
-from app.schemas.media import MediaAssetRegisterRequest  # noqa: E402
+from app.core.config import get_settings
+from app.core.database import get_session_factory
+from app.integrations.storage import StorageAdapter, get_storage_adapter
+from app.repositories.media import upsert_media_asset
+from app.schemas.media import MediaAssetRegisterRequest
 
 IMAGE_WIDTHS = (320, 640, 960, 1280, 1920)
 BLUR_WIDTH = 20
@@ -159,35 +159,45 @@ def process_image(
 
     src_w, src_h = clean_img.size
     variants: dict[str, dict[str, Any]] = {}
+    encoded_cache: dict[tuple[int, int], tuple[bytes, bytes]] = {}
 
     for target_w in IMAGE_WIDTHS:
         actual_w = min(target_w, src_w)
         actual_h = max(1, round(actual_w * (src_h / src_w)))
-        resized = (
-            clean_img
-            if actual_w == src_w
-            else clean_img.resize((actual_w, actual_h), Image.Resampling.LANCZOS)
-        )
+        dims = (actual_w, actual_h)
 
         webp_name = f"{target_w}.webp"
         avif_name = f"{target_w}.avif"
         webp_path = out_dir / webp_name
         avif_path = out_dir / avif_name
 
-        # No EXIF passed => GPS and camera location metadata stripped from every variant.
-        resized.save(webp_path, format="WEBP", quality=82, method=4)
-        resized.save(avif_path, format="AVIF", quality=55)
+        if dims in encoded_cache:
+            webp_bytes, avif_bytes = encoded_cache[dims]
+            webp_path.write_bytes(webp_bytes)
+            avif_path.write_bytes(avif_bytes)
+        else:
+            resized = (
+                clean_img
+                if actual_w == src_w
+                else clean_img.resize((actual_w, actual_h), Image.Resampling.LANCZOS)
+            )
+            # No EXIF passed => GPS and camera location metadata stripped from every variant.
+            resized.save(webp_path, format="WEBP", quality=82, method=4)
+            resized.save(avif_path, format="AVIF", quality=55, speed=8)
+            webp_bytes = webp_path.read_bytes()
+            avif_bytes = avif_path.read_bytes()
+            encoded_cache[dims] = (webp_bytes, avif_bytes)
 
         webp_key = f"{key_prefix}/{webp_name}"
         avif_key = f"{key_prefix}/{avif_name}"
-        webp_url = storage.put_bytes(webp_key, webp_path.read_bytes(), "image/webp")
-        avif_url = storage.put_bytes(avif_key, avif_path.read_bytes(), "image/avif")
+        webp_url = storage.put_bytes(webp_key, webp_bytes, "image/webp")
+        avif_url = storage.put_bytes(avif_key, avif_bytes, "image/avif")
 
         variants[str(target_w)] = {
             "width": actual_w,
             "height": actual_h,
-            "webp": {"key": webp_key, "url": webp_url, "bytes": webp_path.stat().st_size},
-            "avif": {"key": avif_key, "url": avif_url, "bytes": avif_path.stat().st_size},
+            "webp": {"key": webp_key, "url": webp_url, "bytes": len(webp_bytes)},
+            "avif": {"key": avif_key, "url": avif_url, "bytes": len(avif_bytes)},
         }
 
     blur_path = out_dir / "blur.webp"
