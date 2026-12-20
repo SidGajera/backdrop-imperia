@@ -206,7 +206,38 @@ STEP 13. docs/DEPLOYMENT.md and infra files: systemd services (api with gunicorn
 
 ## Step 14: Single source URLs, media URLs, database standards
 ```
-STEP 14. Implement sections 1.4, 1.5 and 1.6 completely. (A) Central URL and API configuration: config.py, env.ts, routes.ts, api-routes.ts, per environment env files, startup validation, CI check for hardcoded URLs and for secrets in NEXT_PUBLIC. (B) Media: media_assets plus media_variants plus product_media, plus a row for every file (originals, every variant, posters, videos, PDFs), relative storage_key validated by rule, checksum, the two dedicated URL files (api/app/core/urls.py and web/src/lib/urls.ts) as the only place URLs are built, scripts/verify_media, files stored outside the code tree. Write media/processing/import_shopify.py that reads https://backdropimperia.com/products.json (all pages), downloads each image to MEDIA_ROOT, runs the pipeline, computes checksum, de-duplicates, creates the product (title, handle as slug, price, collection from the code prefix: XM=Christmas, KD or KB=Kids, BL or BA=Balloon, BD or BN=Birthday, LX=Luxury, BH=Boho, CT=Curtain, VT=Vintage, WG=Wings, TX=Texture, MT=Maternity, JM=Janmashtami) and links media. Resumable, rate limited, idempotent, logs failures, never stores a Shopify CDN URL. (C) MySQL standards: public_id ULIDs, lookup tables for occasion and style, composite indexes, keyset pagination, denormalized counters, retention for append only tables, FULLTEXT on real MySQL, reversible Alembic migrations with data migration, scripts/explain_queries on 50,000 products and 500,000 orders failing on full scans or over 50 ms, slow query log config, docs/DATABASE.md with Mermaid ER diagram. Tests run on real MySQL 8.4. Deliver changed files, the migration, explain results, hardcoded URL check results and exact test output.
+STEP 14. TASK: MEDIA PATHS IN MYSQL, SERVER-SERVED IMAGES, DEDICATED URL FILES, STANDARDS, DOCS.
+Read PROMPT.md sections 1.4, 1.5, 1.8, 1.11, 1.12, 1.13 first and follow them strictly.
+
+1. STORE EVERY FILE'S END URL IN MYSQL
+- Every stored file (originals, each image variant at every width and format, blur placeholders, videos, video posters, invoice PDFs) has its own row with its own relative storage_key (the end of the path), e.g. images/2026/12/<public_id>/960.webp.
+- Never store a domain, protocol or port in the database. Never store Shopify or any external URL.
+- storage_key rules, validated on write: lowercase, only a-z 0-9 - _ . and /, no spaces, no "..", no leading slash, max 255 chars, unique.
+- Fields: id, public_id (ULID), storage_key (unique), kind, mime, bytes, width, height, checksum_sha256, status, created_at. Products link to media through product_media (product_id, asset_id, sort_order, is_primary).
+- Alembic migration (reversible), including moving any existing rows that hold full URLs into relative keys.
+
+2. LOAD FILES FROM THE SERVER WITH A SPECIFIC URL
+- Files live in MEDIA_ROOT (outside the code tree) and are served by the media server (Nginx in production, a simple static server in development) at MEDIA_BASE_URL, with long immutable cache headers, correct content types, no directory listing, and no path traversal.
+- Every <img>, <picture>, <video>, OG image, sitemap image, JSON-LD image, product feed and email image uses media_url(storage_key). Use next/image with a custom loader that calls it. Always set width, height, alt, sizes, lazy loading (priority only for the hero), and the blur placeholder.
+- Missing file: show a neutral placeholder and log the error, never a broken image.
+
+3. ALL URLS FROM DEDICATED FILES
+- Exactly two files may build URLs: api/app/core/urls.py (media_url, site_url, api_url, admin_url) and web/src/lib/urls.ts (same functions). They read base values only from api/app/core/config.py and web/src/lib/env.ts, which read the environment.
+- Env values: SITE_URL, API_PUBLIC_URL, API_INTERNAL_URL, MEDIA_BASE_URL, ADMIN_URL, with separate .env.development, .env.staging, .env.production. Changing local to live or changing the domain must need only env changes.
+- Production startup fails if a URL is missing, not https, or points to localhost.
+- Add a CI check that fails on hardcoded http://, https://, localhost, 127.0.0.1 or backdropimperia.com outside config and tests, on base URL concatenation outside the two URL files, and on any SECRET, KEY, TOKEN or PASSWORD variable starting with NEXT_PUBLIC_.
+
+4. VERIFY MEDIA
+- Write scripts/verify_media: reports database rows with missing files, files on disk with no row, and checksum mismatches. Exit code non zero on any problem. Run it in CI on staging and after every import and deploy.
+
+5. SECURITY AND WEBSITE STANDARDS
+- Media server: only GET and HEAD, X-Content-Type-Options nosniff, no script execution in the media folder, uploads only through the signed upload endpoint with size, type and checksum validation, EXIF GPS stripped, ClamAV hook, cookieless media domain.
+- Follow PROMPT.md 1.8 (security), 1.11 (user friendly) and 1.12 (website standards): accessible alt text required for every image in admin, no layout shift, fast mobile loading, clear error states.
+
+6. DOCUMENTATION (same commit)
+- Update README.md, the Change log in PROMPT.md, docs/MEDIA.md, docs/DATABASE.md and .env.example with exactly what changed and how to run it.
+
+Deliver: files changed, the migration, exact output of scripts/verify_media, the hardcoded URL check, tests on real MySQL 8.4, lint, typecheck and build. Then wait for my review.
 ```
 
 ## Step 15: Diagnose and fix everything (run the site, find every bug)
