@@ -37,13 +37,24 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl(): string {
-  const raw =
-    typeof window === "undefined"
-      ? (process.env.API_URL ??
-        process.env.NEXT_PUBLIC_API_URL ??
-        "http://127.0.0.1:8000")
-      : (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000");
-  return raw.replace(/\/+$/, "");
+  if (typeof window === "undefined") {
+    const serverRaw =
+      process.env.API_INTERNAL_URL ??
+      process.env.API_URL ??
+      process.env.NEXT_PUBLIC_API_URL ??
+      "http://127.0.0.1:8000";
+    return serverRaw.replace(/\/+$/, "");
+  }
+
+  const publicRaw = process.env.NEXT_PUBLIC_API_URL;
+  if (publicRaw !== undefined) {
+    return publicRaw.replace(/\/+$/, "");
+  }
+
+  const isLocalHost =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+  return isLocalHost ? "http://localhost:8000" : "";
 }
 
 async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {

@@ -51,7 +51,8 @@ export default async function OrderConfirmedPage({
   const { order: orderNumber = "", via } = await searchParams;
   const order = await fetchOrder(orderNumber);
   const publicApiBase = (
-    process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+    process.env.NEXT_PUBLIC_API_URL ??
+    (process.env.VERCEL ? "" : "http://localhost:8000")
   ).replace(/\/+$/, "");
 
   const isEnquiry = via === "whatsapp" || order?.payment_method === "whatsapp_enquiry";
