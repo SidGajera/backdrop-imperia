@@ -137,7 +137,10 @@ def fetch_product_detail(
     )
     collections = get_product_collections(session, product.id)
     media = get_sorted_media(product)
-    review_count, avg_rating = get_verified_review_summary(session, product.id)
+    review_count = product.review_count
+    avg_rating = float(product.rating_average) if review_count > 0 else None
+    if review_count == 0:
+        review_count, avg_rating = get_verified_review_summary(session, product.id)
     related = get_related_products(session, product, limit=3)
 
     return ProductDetail(

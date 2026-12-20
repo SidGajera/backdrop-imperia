@@ -1,13 +1,14 @@
 import type { ImageLoaderProps } from "next/image";
+import { getMediaBaseUrl } from "@/lib/env";
+import { mediaUrl } from "@/lib/urls";
 
 export const MEDIA_WIDTHS = [320, 640, 960, 1280, 1920] as const;
 
 export function getMediaCdnBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_MEDIA_CDN_URL ??
-    "http://localhost:8000/api/v1/media/files";
-  return raw.replace(/\/+$/, "");
+  return getMediaBaseUrl();
 }
+
+export { mediaUrl };
 
 export function pickMediaWidth(requestedWidth: number): number {
   for (const candidate of MEDIA_WIDTHS) {
@@ -18,15 +19,22 @@ export function pickMediaWidth(requestedWidth: number): number {
   return 1920;
 }
 
-export function getMediaVariantUrl(objectKey: string, width: number, format: "webp" | "avif" = "webp"): string {
+export function getMediaVariantUrl(
+  objectKey: string,
+  width: number,
+  format: "webp" | "avif" = "webp",
+): string {
   const cleanKey = objectKey.replace(/^\/+/, "");
   const snappedWidth = pickMediaWidth(width);
-  const replaced = cleanKey.replace(/\/[^/]+\.(webp|avif|jpe?g|png)$/i, `/${snappedWidth}.${format}`);
-  return `${getMediaCdnBaseUrl()}/${replaced}`;
+  const replaced = cleanKey.replace(
+    /\/[^/]+\.(webp|avif|jpe?g|png)$/i,
+    `/${snappedWidth}.${format}`,
+  );
+  return mediaUrl(replaced);
 }
 
 export function mediaImageLoader({ src, width }: ImageLoaderProps): string {
-  if (src.startsWith("http://") || src.startsWith("https://")) {
+  if (/^https?:\/\//i.test(src)) {
     return src;
   }
   if (src.startsWith("/brand/") || src.startsWith("/icons/")) {

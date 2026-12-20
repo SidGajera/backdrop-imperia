@@ -17,7 +17,7 @@ NAMING_CONVENTION: dict[str, str] = {
 MYSQL_TABLE_ARGS: dict[str, str] = {
     "mysql_engine": "InnoDB",
     "mysql_charset": "utf8mb4",
-    "mysql_collate": "utf8mb4_unicode_ci",
+    "mysql_collate": "utf8mb4_0900_ai_ci",
 }
 
 
@@ -28,11 +28,15 @@ class Base(DeclarativeBase):
 def build_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         return create_engine(database_url, future=True)
+    settings = get_settings()
     return create_engine(
         database_url,
         future=True,
         pool_pre_ping=True,
-        pool_recycle=1800,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout,
+        pool_recycle=settings.db_pool_recycle,
     )
 
 

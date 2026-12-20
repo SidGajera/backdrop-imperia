@@ -658,13 +658,20 @@ def admin_update_media(
 
 @router.get("/orders")
 def admin_list_orders(
+    before_id: int | None = None,
+    limit: int = 50,
     _: User = Depends(require_roles("owner", "admin", "staff")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> list[dict[str, Any]]:
-    orders = db.scalars(select(Order).order_by(Order.id.desc()).limit(100))
+    capped = max(1, min(limit, 100))
+    stmt = select(Order).where(Order.deleted_at.is_(None))
+    if before_id is not None:
+        stmt = stmt.where(Order.id < before_id)
+    orders = db.scalars(stmt.order_by(Order.id.desc()).limit(capped))
     return [
         {
             "id": o.id,
+            "public_id": o.public_id,
             "order_number": o.order_number,
             "customer_name": o.customer_name,
             "customer_phone": o.customer_phone,
@@ -924,10 +931,16 @@ def admin_delete_redirect(
 
 @router.get("/audit-log", response_model=list[AuditLogOut])
 def admin_audit_log(
+    before_id: int | None = None,
+    limit: int = 50,
     _: User = Depends(require_roles("owner", "admin")),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> list[AuditLogOut]:
-    rows = db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(100))
+    capped = max(1, min(limit, 100))
+    stmt = select(AuditLog)
+    if before_id is not None:
+        stmt = stmt.where(AuditLog.id < before_id)
+    rows = db.scalars(stmt.order_by(AuditLog.id.desc()).limit(capped))
     return [
         AuditLogOut(
             id=row.id,

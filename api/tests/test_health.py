@@ -36,7 +36,14 @@ def test_health_returns_503_when_database_down() -> None:
 
 
 def test_docs_disabled_in_production() -> None:
-    prod_settings = Settings(app_env="production")
+    prod_settings = Settings(
+        app_env="production",
+        site_url="https://backdropimperia.com",
+        admin_url="https://backdropimperia.com/admin",
+        api_public_url="https://backdropimperia.com",
+        media_base_url="https://media.backdropimperia.com",
+        cors_origins="",
+    )
     with patch("app.main.get_settings", return_value=prod_settings):
         app = create_app()
 

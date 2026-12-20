@@ -56,7 +56,7 @@ def list_products(
     min_price_paise: int | None = Query(default=None, ge=0),
     max_price_paise: int | None = Query(default=None, ge=0),
     sort: ProductSort = Query(default="featured"),  # noqa: B008
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100),
     page_size: int = Query(default=12, ge=1, le=48),
     db: Session = Depends(get_db),  # noqa: B008
 ) -> ProductListResponse:

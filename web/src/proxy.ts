@@ -1,4 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { API_ROUTES } from "@/lib/api-routes";
+import {
+  getBrowserApiBaseUrl,
+  getMediaBaseUrl,
+  getServerApiInternalUrl,
+  isAllowedRedirectTarget,
+} from "@/lib/env";
 
 const SKIP_REDIRECT_PREFIXES = [
   "/_next",
@@ -22,18 +29,14 @@ function originFromUrl(raw: string | undefined, fallback: string): string {
 }
 
 function buildCsp(nonce: string): string {
-  const apiOrigin = originFromUrl(
-    process.env.NEXT_PUBLIC_API_URL,
-    "http://localhost:8000",
-  );
-  const mediaOrigin = originFromUrl(
-    process.env.NEXT_PUBLIC_MEDIA_CDN_URL,
-    "https://media.backdropimperia.com",
-  );
-  const imgSources = Array.from(new Set(["'self'", "data:", "blob:", mediaOrigin, apiOrigin])).join(
-    " ",
-  );
-  const connectSources = Array.from(new Set(["'self'", apiOrigin])).join(" ");
+  const apiOrigin = originFromUrl(getBrowserApiBaseUrl(), "");
+  const mediaOrigin = originFromUrl(getMediaBaseUrl(), "");
+  const imgSources = Array.from(
+    new Set(["'self'", "data:", "blob:", mediaOrigin, apiOrigin].filter(Boolean)),
+  ).join(" ");
+  const connectSources = Array.from(
+    new Set(["'self'", apiOrigin].filter(Boolean)),
+  ).join(" ");
 
   return [
     "default-src 'self'",
@@ -75,25 +78,21 @@ export async function proxy(request: NextRequest) {
     !/\.[a-zA-Z0-9]+$/.test(pathname);
 
   if (shouldCheckRedirect) {
-    const apiBase = (
-      process.env.API_URL ??
-      process.env.NEXT_PUBLIC_API_URL ??
-      "http://127.0.0.1:8000"
-    ).replace(/\/+$/, "");
+    const apiBase = getServerApiInternalUrl();
 
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 350);
       const res = await fetch(
-        `${apiBase}/api/v1/redirects/lookup?path=${encodeURIComponent(pathname)}`,
+        `${apiBase}${API_ROUTES.redirectsLookup(pathname)}`,
         { signal: controller.signal, cache: "no-store" },
       );
       clearTimeout(timer);
 
       if (res.ok) {
         const data = (await res.json()) as { to_path?: string; status_code?: number };
-        if (data.to_path) {
-          const target = data.to_path.startsWith("http")
+        if (data.to_path && isAllowedRedirectTarget(data.to_path)) {
+          const target = /^https?:\/\//i.test(data.to_path)
             ? data.to_path
             : new URL(data.to_path, request.url);
           const status = data.status_code === 302 ? 302 : 301;

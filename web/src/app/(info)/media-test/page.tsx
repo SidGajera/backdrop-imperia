@@ -4,6 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { API_ROUTES } from "@/lib/api-routes";
+import { getServerApiInternalUrl } from "@/lib/env";
 import { MediaImage } from "@/components/ui/media-image";
 import { MEDIA_WIDTHS, getMediaCdnBaseUrl } from "@/lib/media-loader";
 
@@ -51,14 +53,10 @@ type MediaAssetRecord = {
 };
 
 async function fetchMediaAssets(): Promise<{ assets: MediaAssetRecord[]; error: string | null }> {
-  const apiBase = (
-    process.env.API_URL ??
-    process.env.NEXT_PUBLIC_API_URL ??
-    "http://127.0.0.1:8000"
-  ).replace(/\/+$/, "");
+  const apiBase = getServerApiInternalUrl();
 
   try {
-    const response = await fetch(`${apiBase}/api/v1/media/assets`, {
+    const response = await fetch(`${apiBase}${API_ROUTES.mediaAssets}`, {
       cache: "no-store",
     });
     if (!response.ok) {

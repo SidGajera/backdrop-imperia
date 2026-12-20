@@ -1,3 +1,5 @@
+import { API_ROUTES } from "@/lib/api-routes";
+import { getBrowserApiBaseUrl, getServerApiInternalUrl } from "@/lib/env";
 import type { components, paths } from "@/types/api";
 
 export type CollectionSummary = components["schemas"]["CollectionSummary"];
@@ -38,23 +40,9 @@ export class ApiError extends Error {
 
 export function getApiBaseUrl(): string {
   if (typeof window === "undefined") {
-    const serverRaw =
-      process.env.API_INTERNAL_URL ??
-      process.env.API_URL ??
-      process.env.NEXT_PUBLIC_API_URL ??
-      "http://127.0.0.1:8000";
-    return serverRaw.replace(/\/+$/, "");
+    return getServerApiInternalUrl();
   }
-
-  const publicRaw = process.env.NEXT_PUBLIC_API_URL;
-  if (publicRaw !== undefined) {
-    return publicRaw.replace(/\/+$/, "");
-  }
-
-  const isLocalHost =
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1";
-  return isLocalHost ? "http://localhost:8000" : "";
+  return getBrowserApiBaseUrl();
 }
 
 async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
@@ -79,14 +67,14 @@ export function formatInrFromPaise(paise: number): string {
 }
 
 export async function listCollections(init?: RequestInit): Promise<CollectionSummary[]> {
-  return apiGet<CollectionSummary[]>("/api/v1/collections", init);
+  return apiGet<CollectionSummary[]>(API_ROUTES.collections, init);
 }
 
 export async function getCollection(
   slug: string,
   init?: RequestInit,
 ): Promise<CollectionDetail> {
-  return apiGet<CollectionDetail>(`/api/v1/collections/${encodeURIComponent(slug)}`, init);
+  return apiGet<CollectionDetail>(API_ROUTES.collection(slug), init);
 }
 
 export async function listProducts(

@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { GUIDES, getGuideBySlug } from "@/lib/guides-content";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, SCHEMA_ORG_CONTEXT } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
 export function generateStaticParams() {
@@ -46,7 +46,7 @@ export default async function GuideDetailPage({
     { name: guide.title, path: `/guides/${guide.slug}` },
   ]);
   const articleJsonLd = {
-    "@context": "https://schema.org",
+    "@context": SCHEMA_ORG_CONTEXT,
     "@type": "Article",
     headline: guide.title,
     description: guide.description,

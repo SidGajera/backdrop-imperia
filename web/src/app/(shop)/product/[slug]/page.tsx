@@ -6,7 +6,12 @@ import { ProductCard } from "@/components/shop/product-card";
 import { ProductPurchasePanel } from "@/components/shop/product-purchase-panel";
 import { Container } from "@/components/ui/container";
 import { ApiError, getProduct } from "@/lib/api-client";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  SCHEMA_IN_STOCK,
+  SCHEMA_NEW_CONDITION,
+  SCHEMA_ORG_CONTEXT,
+} from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +70,7 @@ export default async function ProductPage({
   const firstVariant = product.variants[0];
 
   const productJsonLd: Record<string, unknown> = {
-    "@context": "https://schema.org",
+    "@context": SCHEMA_ORG_CONTEXT,
     "@type": "Product",
     name: product.name,
     description: product.short_description,
@@ -83,8 +88,8 @@ export default async function ProductPage({
       url: productUrl,
       priceCurrency: "INR",
       price: lowPrice,
-      availability: "https://schema.org/InStock",
-      itemCondition: "https://schema.org/NewCondition",
+      availability: SCHEMA_IN_STOCK,
+      itemCondition: SCHEMA_NEW_CONDITION,
       seller: {
         "@type": "Organization",
         name: siteConfig.brand.name,

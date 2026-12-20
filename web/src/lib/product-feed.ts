@@ -1,5 +1,6 @@
 import { listProducts } from "@/lib/api-client";
 import { siteConfig } from "@/lib/site-config";
+import { mediaUrl, siteUrl } from "@/lib/urls";
 
 function escapeXml(value: string): string {
   return value
@@ -11,7 +12,7 @@ function escapeXml(value: string): string {
 }
 
 export async function buildCatalogFeedXml(channelTitle: string): Promise<string> {
-  const baseUrl = siteConfig.brand.url.replace(/\/+$/, "");
+  const storeRoot = siteUrl();
   let itemsXml = "";
 
   try {
@@ -21,8 +22,10 @@ export async function buildCatalogFeedXml(channelTitle: string): Promise<string>
     );
     itemsXml = res.items
       .map((item) => {
-        const link = `${baseUrl}/product/${item.slug}`;
-        const image = item.primary_media?.public_url ?? `${baseUrl}/brand/og-default.png`;
+        const link = siteUrl(`/product/${item.slug}`);
+        const image = item.primary_media?.object_key
+          ? mediaUrl(item.primary_media.object_key)
+          : siteUrl("/brand/og-default.png");
         const price = `${(item.starting_price_paise / 100).toFixed(2)} INR`;
         return [
           "<item>",
@@ -48,7 +51,7 @@ export async function buildCatalogFeedXml(channelTitle: string): Promise<string>
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
 <channel>
   <title>${escapeXml(channelTitle)}</title>
-  <link>${escapeXml(baseUrl)}</link>
+  <link>${escapeXml(storeRoot)}</link>
   <description>${escapeXml(siteConfig.brand.description)}</description>
   ${itemsXml}
 </channel>

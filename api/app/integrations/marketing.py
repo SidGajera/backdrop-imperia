@@ -43,7 +43,7 @@ def send_ga4_mp_event(
         return "logged_dev"
 
     url = (
-        f"https://www.google-analytics.com/mp/collect"
+        f"{settings.ga4_mp_url.rstrip('/')}"
         f"?measurement_id={measurement_id}&api_secret={api_secret}"
     )
     payload = json.dumps(
@@ -95,7 +95,7 @@ def send_meta_capi_event(
     }
 
     url = (
-        f"https://graph.facebook.com/v21.0/{pixel_id}/events"
+        f"{settings.meta_graph_url.rstrip('/')}/{pixel_id}/events"
         f"?access_token={access_token}"
     )
     payload = json.dumps(

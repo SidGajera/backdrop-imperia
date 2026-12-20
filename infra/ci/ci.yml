@@ -110,6 +110,9 @@ jobs:
       - name: Secret scan
         run: python3 scripts/secret_scan.py
 
+      - name: Hardcoded URL and NEXT_PUBLIC secret check
+        run: python3 scripts/check_hardcoded_urls.py
+
       - name: Release placeholder check (fails on main if "[YOUR" remains)
         working-directory: web
         if: github.ref == 'refs/heads/main'

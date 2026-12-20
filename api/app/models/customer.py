@@ -9,10 +9,10 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import MYSQL_TABLE_ARGS, Base
-from app.models.base import PKType, TimestampMixin
+from app.models.base import PKType, PublicIdMixin, SoftDeleteMixin, TimestampMixin
 
 
-class Customer(TimestampMixin, Base):
+class Customer(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     __tablename__ = "customers"
     __table_args__ = (
         Index("ix_customers_phone", "phone"),

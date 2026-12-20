@@ -7,8 +7,6 @@ from urllib.request import Request, urlopen
 
 from app.core.config import Settings
 
-TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
-
 
 def verify_turnstile_token(
     settings: Settings,
@@ -28,7 +26,7 @@ def verify_turnstile_token(
         form_fields["remoteip"] = remote_ip
 
     req = Request(
-        TURNSTILE_VERIFY_URL,
+        settings.turnstile_verify_url,
         data=urlencode(form_fields).encode("utf-8"),
         method="POST",
         headers={"Content-Type": "application/x-www-form-urlencoded"},

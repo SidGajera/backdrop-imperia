@@ -63,7 +63,7 @@ def create_razorpay_order(
     ).encode("utf-8")
 
     request = Request(
-        "https://api.razorpay.com/v1/orders",
+        settings.razorpay_api_url,
         data=payload,
         method="POST",
         headers={

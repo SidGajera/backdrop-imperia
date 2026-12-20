@@ -15,7 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import MYSQL_TABLE_ARGS, Base
-from app.models.base import PKType, TimestampMixin
+from app.models.base import PKType, PublicIdMixin, SoftDeleteMixin, TimestampMixin
 
 
 class Coupon(TimestampMixin, Base):
@@ -40,13 +40,15 @@ class Coupon(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
 
 
-class Order(TimestampMixin, Base):
+class Order(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     __tablename__ = "orders"
     __table_args__ = (
         Index("ix_orders_order_number", "order_number", unique=True),
         Index("ix_orders_invoice_number", "invoice_number", unique=True),
         Index("ix_orders_status", "status"),
         Index("ix_orders_customer_id", "customer_id"),
+        Index("ix_orders_customer_created", "customer_id", "created_at"),
+        Index("ix_orders_status_created", "status", "created_at"),
         MYSQL_TABLE_ARGS,
     )
 

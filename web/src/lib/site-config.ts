@@ -1,3 +1,5 @@
+import { publicEnv } from "@/lib/env";
+
 export const siteConfig = {
   brand: {
     name: "Backdrop Imperia",
@@ -11,9 +13,8 @@ export const siteConfig = {
     country: "India",
     locale: "en_IN",
     hreflang: "en-IN",
-    url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://backdropimperia.com",
-    mediaCdnUrl:
-      process.env.NEXT_PUBLIC_MEDIA_CDN_URL ?? "https://media.backdropimperia.com",
+    url: publicEnv.NEXT_PUBLIC_SITE_URL,
+    mediaCdnUrl: publicEnv.NEXT_PUBLIC_MEDIA_BASE_URL,
     startingPriceInr: 1299,
     startingPriceLabel: "Rs. 1,299",
     startingPriceFormatted: "From \u20B91,299",
@@ -113,7 +114,8 @@ export const siteConfig = {
 
 export function buildWhatsAppUrl(message?: string): string {
   const digits = siteConfig.contact.whatsappDigits.replace(/\D/g, "");
-  const base = digits ? `https://wa.me/${digits}` : "https://wa.me/";
+  const root = publicEnv.NEXT_PUBLIC_WHATSAPP_BASE_URL.replace(/\/+$/, "");
+  const base = digits ? `${root}/${digits}` : `${root}/`;
   if (!message) return base;
   return `${base}?text=${encodeURIComponent(message)}`;
 }

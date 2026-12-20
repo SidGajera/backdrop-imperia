@@ -5,10 +5,10 @@ from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import MYSQL_TABLE_ARGS, Base
-from app.models.base import PKType, TimestampMixin
+from app.models.base import PKType, PublicIdMixin, TimestampMixin
 
 
-class User(TimestampMixin, Base):
+class User(PublicIdMixin, TimestampMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         Index("ix_users_status", "status"),

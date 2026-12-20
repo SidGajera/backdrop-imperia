@@ -34,7 +34,7 @@ def _normalize_size_token(raw: str) -> str:
 
 
 def _apply_filters(stmt, session: Session, params: ProductFilterParams):  # type: ignore[no-untyped-def]
-    stmt = stmt.where(Product.status == "published")
+    stmt = stmt.where(Product.status == "published", Product.deleted_at.is_(None))
 
     if params.occasions:
         lowered = [occ.lower() for occ in params.occasions]

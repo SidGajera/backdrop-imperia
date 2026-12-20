@@ -1,14 +1,17 @@
 import { siteConfig } from "@/lib/site-config";
+import { siteUrl } from "@/lib/urls";
 
-const baseUrl = siteConfig.brand.url.replace(/\/+$/, "");
+export const SCHEMA_ORG_CONTEXT = "https://schema.org";
+export const SCHEMA_IN_STOCK = "https://schema.org/InStock";
+export const SCHEMA_NEW_CONDITION = "https://schema.org/NewCondition";
 
 export function buildOrganizationJsonLd(): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: siteConfig.brand.name,
-    url: baseUrl,
-    logo: `${baseUrl}/brand/logo-mark.png`,
+    url: siteUrl(),
+    logo: siteUrl("/brand/logo-mark.png"),
     description: siteConfig.brand.description,
     address: {
       "@type": "PostalAddress",
@@ -24,8 +27,8 @@ export function buildLocalBusinessJsonLd(): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     name: siteConfig.brand.name,
-    url: baseUrl,
-    image: `${baseUrl}/brand/og-default.png`,
+    url: siteUrl(),
+    image: siteUrl("/brand/og-default.png"),
     description: siteConfig.brand.description,
     priceRange: "INR 1299+",
     address: {
@@ -43,13 +46,13 @@ export function buildWebsiteSearchJsonLd(): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: siteConfig.brand.name,
-    url: baseUrl,
+    url: siteUrl(),
     inLanguage: siteConfig.brand.hreflang,
     potentialAction: {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${baseUrl}/shop?q={search_term_string}`,
+        urlTemplate: siteUrl("/shop?q={search_term_string}"),
       },
       "query-input": "required name=search_term_string",
     },
@@ -66,7 +69,7 @@ export function buildBreadcrumbJsonLd(
       "@type": "ListItem",
       position: idx + 1,
       name: item.name,
-      item: `${baseUrl}${item.path}`,
+      item: siteUrl(item.path),
     })),
   };
 }

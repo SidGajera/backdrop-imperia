@@ -12,7 +12,8 @@ logger = logging.getLogger(__name__)
 
 def build_owner_whatsapp_link(settings: Settings, message: str) -> str:
     digits = "".join(ch for ch in settings.owner_whatsapp_number if ch.isdigit())
-    base = f"https://wa.me/{digits}" if digits else "https://wa.me/"
+    root = settings.whatsapp_share_base_url.rstrip("/")
+    base = f"{root}/{digits}" if digits else f"{root}/"
     return f"{base}?text={quote(message)}"
 
 

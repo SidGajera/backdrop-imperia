@@ -74,3 +74,18 @@ Optional flags:
 - **Bucket lifecycle:** Abort incomplete multipart uploads after 7 days. Never auto-expire active derived variants referenced in MySQL.
 - **Cookieless subdomain:** Serve production media from `media.backdropimperia.com` with no session cookies.
 - **Security:** Keep bucket private except public read on derived prefixes (or CDN origin access control). Never grant browser direct write without short-lived presigned URLs.
+
+## Dedicated URL Builders & Reconciliation (`scripts/verify_media`)
+- **Two dedicated URL builders only:** `api/app/core/urls.py` (`media_url`, `site_url`, `api_url`, `admin_url`) and `web/src/lib/urls.ts` (same functions). No other file may concatenate base URLs.
+- **Strict `storage_key` validation (`api/app/core/storage_keys.py`):** lowercase only, `a-z 0-9 - _ . /`, no spaces, no `..`, no leading slash, max 255 chars, never a domain/protocol/port.
+- **Per-file registry (`stored_files`):** every physical file under `MEDIA_ROOT` (originals, every image variant, blur placeholder, video, video poster, invoice PDF) has its own row with `public_id` (ULID), unique `storage_key`, `kind`, `mime`, `bytes`, and SHA-256 `checksum_sha256`.
+- **Dedicated Nginx media server:** [media-server.conf](file:///c:/Users/Apple/Downloads/backdrop-imperia/infra/nginx/media-server.conf) serves `MEDIA_ROOT` on a cookieless domain (`GET`/`HEAD` only, `autoindex off`, script extensions blocked, `X-Content-Type-Options: nosniff`, immutable 1-year cache headers).
+- **Reconciliation command (run after every import, deploy, and in staging CI):**
+  ```powershell
+  # Initial sync from existing MEDIA_ROOT files
+  api\.venv\Scripts\python.exe scripts\verify_media.py --sync
+
+  # Strict CI / deploy check (exits non-zero on missing, orphan, invalid key, or checksum mismatch)
+  api\.venv\Scripts\python.exe scripts\verify_media.py
+  ```
+- **Missing media fallback:** `MediaImage` catches load errors, logs the failing `storage_key`, and renders a neutral grey placeholder block instead of a broken image icon.

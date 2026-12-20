@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_session_factory
+from app.core.urls import site_url
 from app.integrations.notifications import build_owner_whatsapp_link, send_owner_email
 from app.models.order import Order
 
@@ -36,7 +37,7 @@ def run_review_request_batch(session: Session, dry_run: bool = False) -> list[di
     queued: list[dict[str, str]] = []
 
     for order in due_orders:
-        review_url = f"{settings.site_url.rstrip('/')}/shop"
+        review_url = site_url("/shop")
         message = (
             f"Hi {order.customer_name}, thank you for ordering {order.order_number} "
             f"from Backdrop Imperia. How did your shoot turn out? Leave a verified review: "

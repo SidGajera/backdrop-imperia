@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { captureAttributionFromUrl, hasMarketingConsent } from "@/lib/analytics";
+import { publicEnv } from "@/lib/env";
 
 function injectScript(id: string, src: string): void {
   if (document.getElementById(id)) return;
@@ -20,7 +21,7 @@ function loadConsentedTags(): void {
 
   if (ga4Id || adsId) {
     const primary = ga4Id || adsId || "";
-    injectScript("bi-gtag-js", `https://www.googletagmanager.com/gtag/js?id=${primary}`);
+    injectScript("bi-gtag-js", `${publicEnv.NEXT_PUBLIC_GTAG_SCRIPT_URL}?id=${primary}`);
     window.dataLayer = window.dataLayer ?? [];
     window.gtag = function gtag(...args: unknown[]) {
       window.dataLayer?.push(args);
@@ -43,7 +44,7 @@ function loadConsentedTags(): void {
     fbqFn.loaded = true;
     fbqFn.version = "2.0";
     window.fbq = fbqFn;
-    injectScript("bi-meta-pixel", "https://connect.facebook.net/en_US/fbevents.js");
+    injectScript("bi-meta-pixel", publicEnv.NEXT_PUBLIC_META_SCRIPT_URL);
     window.fbq("init", metaId);
     window.fbq("track", "PageView");
   }
@@ -53,7 +54,10 @@ function loadConsentedTags(): void {
       (window.clarity as unknown as { q: unknown[] }).q.push(args);
     };
     (window.clarity as unknown as { q: unknown[] }).q = [];
-    injectScript("bi-clarity", `https://www.clarity.ms/tag/${clarityId}`);
+    injectScript(
+      "bi-clarity",
+      `${publicEnv.NEXT_PUBLIC_CLARITY_SCRIPT_URL.replace(/\/+$/, "")}/${clarityId}`,
+    );
   }
 }
 

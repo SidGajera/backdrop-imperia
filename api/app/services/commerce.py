@@ -193,7 +193,8 @@ def remove_cart_item(session: Session, cart: Cart, item_id: int) -> Cart:
 
 def _build_whatsapp_order_url(order: Order, settings: Settings) -> str:
     digits = "".join(ch for ch in settings.owner_whatsapp_number if ch.isdigit())
-    base = f"https://wa.me/{digits}" if digits else "https://wa.me/"
+    root = settings.whatsapp_share_base_url.rstrip("/")
+    base = f"{root}/{digits}" if digits else f"{root}/"
     item_lines = ", ".join(
         f"{item.title_snapshot} ({item.size_label_snapshot} x {item.quantity})"
         for item in order.items

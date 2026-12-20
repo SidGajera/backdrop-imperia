@@ -6,6 +6,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { formatInrFromPaise, getApiBaseUrl } from "@/lib/api-client";
+import { getBrowserApiBaseUrl } from "@/lib/env";
 import { siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
@@ -50,10 +51,7 @@ export default async function OrderConfirmedPage({
 }) {
   const { order: orderNumber = "", via } = await searchParams;
   const order = await fetchOrder(orderNumber);
-  const publicApiBase = (
-    process.env.NEXT_PUBLIC_API_URL ??
-    (process.env.VERCEL ? "" : "http://localhost:8000")
-  ).replace(/\/+$/, "");
+  const publicApiBase = getBrowserApiBaseUrl();
 
   const isEnquiry = via === "whatsapp" || order?.payment_method === "whatsapp_enquiry";
 

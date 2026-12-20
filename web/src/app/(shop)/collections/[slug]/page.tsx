@@ -8,7 +8,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ApiError, getCollection, listProducts } from "@/lib/api-client";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, SCHEMA_ORG_CONTEXT } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
@@ -86,7 +86,7 @@ export default async function CollectionPage({
     { name: collection.name, path: `/collections/${collection.slug}` },
   ]);
   const collectionJsonLd = {
-    "@context": "https://schema.org",
+    "@context": SCHEMA_ORG_CONTEXT,
     "@type": "CollectionPage",
     name: `${collection.name} Photography Backdrops`,
     description: collection.intro_copy ?? siteConfig.brand.description,
