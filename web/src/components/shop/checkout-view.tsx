@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { buttonClasses } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { MediaImage } from "@/components/ui/media-image";
 import { readAttribution, trackMarketingEvent } from "@/lib/analytics";
@@ -253,6 +254,7 @@ export function CheckoutView() {
   if (!cart || cart.items.length === 0) {
     return (
       <div className="flex min-h-[320px] flex-col items-center justify-center rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
+        <Icon name="empty-bag" size={56} className="mb-4 text-ink" />
         <h2 className="font-display text-[36px] font-medium text-ink">Your bag is empty.</h2>
         <p className="mx-auto mt-3 max-w-[420px] font-body text-[15px] text-muted">
           Add a backdrop to your bag before checking out.

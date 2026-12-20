@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { Icon } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { trackMarketingEvent } from "@/lib/analytics";
 import {
@@ -370,25 +371,40 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
 
         <dl className="mt-8 divide-y divide-rule border-y border-rule font-body text-[14px]">
           <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="font-semibold text-ink">Delivery</dt>
+            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+              <Icon name="delivery" size={20} className="text-ink" />
+              <span>Delivery</span>
+            </dt>
             <dd className="text-right text-muted">{siteConfig.business.deliveryDaysByCity}</dd>
           </div>
           <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="font-semibold text-ink">If it is not right</dt>
+            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+              <Icon name="easy-returns" size={20} className="text-ink" />
+              <span>If it is not right</span>
+            </dt>
             <dd className="text-right text-muted">{siteConfig.policies.productReturnSummary}</dd>
           </div>
           <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="font-semibold text-ink">Care</dt>
+            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+              <Icon name="washable-fabric" size={20} className="text-ink" />
+              <span>Care</span>
+            </dt>
             <dd className="text-right text-muted">
               Washable. {siteConfig.business.washSteps}
             </dd>
           </div>
           <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="font-semibold text-ink">Fabric and print</dt>
+            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+              <Icon name="quality-check" size={20} className="text-ink" />
+              <span>Fabric and print</span>
+            </dt>
             <dd className="text-right text-muted">{siteConfig.business.gsmAndPrintType}</dd>
           </div>
           <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="font-semibold text-ink">Payments</dt>
+            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+              <Icon name="secure-payment" size={20} className="text-ink" />
+              <span>Payments</span>
+            </dt>
             <dd className="text-right text-muted">UPI, Cards, NetBanking via Razorpay</dd>
           </div>
         </dl>

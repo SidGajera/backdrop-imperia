@@ -3,6 +3,7 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { listProducts } from "@/lib/api-client";
 import { siteConfig } from "@/lib/site-config";
@@ -16,20 +17,23 @@ export const metadata: Metadata = {
   alternates: { canonical: "/about" },
 };
 
-const VALUES = [
+const VALUES: ReadonlyArray<{ title: string; body: string; icon: IconName }> = [
   {
     title: "Honest sizes",
     body: "The size and print you see is the size and print you get. We confirm both before you pay.",
+    icon: "custom-size",
   },
   {
     title: "Fabric that lasts",
     body: "Washable and wrinkle resistant, so one backdrop serves many shoots.",
+    icon: "washable-fabric",
   },
   {
     title: "A real person replies",
     body: "Questions go to WhatsApp and a person answers, not a bot.",
+    icon: "whatsapp-support",
   },
-] as const;
+];
 
 export default async function AboutPage() {
   let workshopMedia = null;
@@ -111,6 +115,7 @@ export default async function AboutPage() {
           <div className="mt-9 grid grid-cols-1 gap-8 sm:grid-cols-3">
             {VALUES.map((item) => (
               <div key={item.title} className="border-t border-ink pt-5">
+                <Icon name={item.icon} size={36} className="mb-3 text-ink" />
                 <h3 className="font-display text-[28px] font-medium text-ink">
                   {item.title}
                 </h3>

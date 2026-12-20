@@ -10,6 +10,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "build:icons": "node ../scripts/build_icons.mjs",
+    "test:icons": "node ../scripts/test_icons.mjs",
     "gen:api": "openapi-typescript openapi.json -o src/types/api.d.ts",
     "prepare:standalone": "node scripts/prepare-standalone.mjs",
     "test:e2e": "playwright test",
@@ -37,6 +39,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "openapi-typescript": "^7.13.0",
+    "svgo": "^4.1.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -137,13 +138,16 @@ export function AdminEmptyState({
   title,
   description,
   action,
+  icon,
 }: {
   title: string;
   description: string;
   action?: ReactNode;
+  icon?: IconName;
 }) {
   return (
     <div className="rounded-[2px] border border-dashed border-rule bg-white px-6 py-12 text-center">
+      {icon ? <Icon name={icon} size={48} className="mx-auto mb-3 text-ink" /> : null}
       <p className="font-display text-2xl text-ink">{title}</p>
       <p className="mt-2 text-sm text-muted">{description}</p>
       {action ? <div className="mt-5 flex justify-center">{action}</div> : null}

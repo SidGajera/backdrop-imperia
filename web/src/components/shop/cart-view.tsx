@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { formatInrFromPaise, getApiBaseUrl } from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
@@ -110,6 +111,7 @@ export function CartView() {
   if (!cart || cart.items.length === 0) {
     return (
       <div className="flex min-h-[320px] flex-col items-center justify-center rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
+        <Icon name="empty-bag" size={56} className="mb-4 text-ink" />
         <h2 className="font-display text-[36px] font-medium text-ink">Your bag is empty.</h2>
         <p className="mx-auto mt-3 max-w-[420px] font-body text-[15px] text-muted">
           Browse washable backdrops printed to order in Surat and pick your size.

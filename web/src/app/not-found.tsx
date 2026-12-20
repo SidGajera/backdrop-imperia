@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
+import { Icon } from "@/components/ui/icon";
 
 export default function NotFound() {
   return (
     <section className="py-20 lg:py-28">
       <Container className="max-w-[600px] text-center">
+        <Icon name="empty-results" size={64} className="mx-auto mb-3 text-ink" />
         <p className="font-display text-[120px] font-medium leading-none tracking-[-0.03em] text-gold-text sm:text-[152px]">
           404
         </p>

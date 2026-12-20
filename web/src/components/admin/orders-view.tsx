@@ -114,6 +114,7 @@ export function OrdersView() {
         <AdminTableSkeleton rows={6} />
       ) : items.length === 0 ? (
         <AdminEmptyState
+          icon="empty-orders"
           title="No orders yet"
           description="Orders placed from the storefront will appear here."
         />

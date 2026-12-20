@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ContactForm } from "@/components/forms/contact-form";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { Icon } from "@/components/ui/icon";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -39,7 +40,12 @@ export default function ContactPage() {
                 key={row.label}
                 className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
               >
-                <dt className="text-muted">{row.label}</dt>
+                <dt className="inline-flex items-center gap-2 text-muted">
+                  {row.label === "WhatsApp" ? (
+                    <Icon name="whatsapp-support" size={20} className="text-ink" />
+                  ) : null}
+                  <span>{row.label}</span>
+                </dt>
                 <dd className="font-medium text-ink sm:text-right">{row.value}</dd>
               </div>
             ))}

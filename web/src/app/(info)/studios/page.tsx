@@ -3,6 +3,7 @@ import { StudioEnquiryForm } from "@/components/forms/studio-enquiry-form";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { listProducts } from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
@@ -49,24 +50,28 @@ const TIERS = [
   },
 ] as const;
 
-const STUDIO_PERKS = [
+const STUDIO_PERKS: ReadonlyArray<{ title: string; body: string; icon: IconName }> = [
   {
     title: "Studio rate",
     body: `Bundle pricing on every set. ${siteConfig.business.bundleTerms}`,
+    icon: "studio-sets",
   },
   {
     title: "Your sizes",
     body: "We print to the wall and floor sizes your studio already uses.",
+    icon: "custom-size",
   },
   {
     title: "Fast repeats",
     body: `Re-order a worn theme without waiting in a queue. ${siteConfig.business.repeatOrderTime}`,
+    icon: "delivery",
   },
   {
     title: "Washable fabric",
     body: "Baby shoots are messy. Wash it and the set is ready for the next booking.",
+    icon: "washable-fabric",
   },
-] as const;
+];
 
 export default async function StudiosPage() {
   const whatsappUrl = buildWhatsAppUrl(
@@ -208,6 +213,7 @@ export default async function StudiosPage() {
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:col-span-8">
             {STUDIO_PERKS.map((perk) => (
               <div key={perk.title} className="border-t border-ink pt-4">
+                <Icon name={perk.icon} size={34} className="mb-3 text-ink" />
                 <h3 className="font-display text-[26px] font-medium text-ink">
                   {perk.title}
                 </h3>

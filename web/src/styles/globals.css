@@ -32,6 +32,18 @@
   --radius-control: 2px;
 }
 
+/* Duotone icon tokens (PROMPT.md 1.20) */
+:root {
+  --icon-accent: var(--color-gold);
+  --icon-accent-opacity: 0.24;
+}
+
+.bg-ink,
+[data-icon-surface="dark"] {
+  --icon-accent: var(--color-gold-light);
+  --icon-accent-opacity: 0.28;
+}
+
 @layer base {
   html {
     background-color: var(--color-ivory);

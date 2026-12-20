@@ -5,6 +5,7 @@ import { ProductCard } from "@/components/shop/product-card";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import {
   formatInrFromPaise,
@@ -57,13 +58,30 @@ const MOMENT_CARDS = [
   },
 ] as const;
 
-const TICKER_ITEMS = [
-  "Washable",
-  "Wrinkle resistant",
-  "Matte, no glare",
-  "Any size you need",
-  "Printed in Surat",
-] as const;
+const TICKER_ITEMS: ReadonlyArray<{ label: string; icon: IconName }> = [
+  { label: "Washable", icon: "washable-fabric" },
+  { label: "Wrinkle resistant", icon: "quality-check" },
+  { label: "Matte, no glare", icon: "texture" },
+  { label: "Any size you need", icon: "custom-size" },
+  { label: "Printed in Surat", icon: "fifteen-years" },
+];
+
+const STYLE_LINKS: ReadonlyArray<{ label: string; href: string; icon: IconName }> = [
+  { label: "Newborn", href: "/collections/newborn", icon: "newborn" },
+  { label: "Birthday", href: "/collections/birthday", icon: "birthday" },
+  { label: "Maternity", href: "/collections/maternity", icon: "maternity" },
+  { label: "Festival", href: "/collections/festival", icon: "festival" },
+  { label: "Christmas", href: "/shop?q=christmas", icon: "christmas" },
+  { label: "Janmashtami", href: "/shop?q=janmashtami", icon: "janmashtami" },
+  { label: "Boho", href: "/shop?q=boho", icon: "boho" },
+  { label: "Luxury", href: "/shop?q=luxury", icon: "luxury" },
+  { label: "Balloon", href: "/shop?q=balloon", icon: "balloon" },
+  { label: "Wings", href: "/shop?q=wings", icon: "wings" },
+  { label: "Curtain", href: "/shop?q=curtain", icon: "curtain" },
+  { label: "Vintage", href: "/shop?q=vintage", icon: "vintage" },
+  { label: "Texture", href: "/shop?q=texture", icon: "texture" },
+  { label: "Kids", href: "/shop?q=kids", icon: "kids" },
+];
 
 const HOME_FAQS = [
   {
@@ -282,6 +300,7 @@ export default async function HomePage() {
             {/* Mobile stat tiles */}
             <div className="mt-4 grid grid-cols-2 gap-3 lg:hidden">
               <div className="rounded-[2px] bg-linen px-4 py-4">
+                <Icon name="fifteen-years" size={28} className="mb-2 text-ink" />
                 <p className="font-display text-[26px] font-medium leading-none text-ink">
                   {siteConfig.brand.yearsInBusiness} years
                 </p>
@@ -290,6 +309,7 @@ export default async function HomePage() {
                 </p>
               </div>
               <div className="rounded-[2px] bg-linen px-4 py-4">
+                <Icon name="delivery" size={28} className="mb-2 text-ink" />
                 <p className="font-display text-[26px] font-medium leading-none text-ink">
                   {siteConfig.brand.deliveriesMade}
                 </p>
@@ -305,7 +325,8 @@ export default async function HomePage() {
       {/* 2. Dark trust strip (desktop) */}
       <section className="hidden bg-ink py-11 text-ivory lg:block">
         <Container className="grid grid-cols-3 gap-8 text-center">
-          <div>
+          <div className="flex flex-col items-center">
+            <Icon name="fifteen-years" size={38} className="mb-3 text-ivory" />
             <p className="font-display text-[44px] font-medium leading-none text-ivory">
               {siteConfig.brand.yearsInBusiness}
             </p>
@@ -313,7 +334,8 @@ export default async function HomePage() {
               years in the backdrop business
             </p>
           </div>
-          <div>
+          <div className="flex flex-col items-center">
+            <Icon name="delivery" size={38} className="mb-3 text-ivory" />
             <p className="font-display text-[44px] font-medium leading-none text-ivory">
               {siteConfig.brand.deliveriesMade}
             </p>
@@ -321,7 +343,8 @@ export default async function HomePage() {
               deliveries to studios and families
             </p>
           </div>
-          <div>
+          <div className="flex flex-col items-center">
+            <Icon name="studio-sets" size={38} className="mb-3 text-ivory" />
             <p className="font-display text-[44px] font-medium leading-none text-ivory">
               {siteConfig.brand.studiosSupplied}
             </p>
@@ -335,12 +358,10 @@ export default async function HomePage() {
       {/* 3. Feature strip (desktop) */}
       <section className="hidden border-b border-rule bg-linen py-4 lg:block">
         <Container className="flex flex-wrap items-center justify-between gap-4 font-display text-[20px] italic text-ink">
-          {TICKER_ITEMS.map((item, idx) => (
-            <span key={item} className="inline-flex items-center gap-6">
-              {idx > 0 ? (
-                <span className="h-1.5 w-1.5 rotate-45 bg-gold-text" aria-hidden="true" />
-              ) : null}
-              <span>{item}</span>
+          {TICKER_ITEMS.map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-2.5">
+              <Icon name={item.icon} size={24} className="text-ink" />
+              <span>{item.label}</span>
             </span>
           ))}
         </Container>
@@ -451,27 +472,54 @@ export default async function HomePage() {
           </div>
           <ol className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
             <li className="rounded-[2px] border border-rule bg-linen/60 p-6">
-              <span className="font-display text-[28px] font-medium text-gold-text">01</span>
-              <h3 className="mt-2 font-body text-[16px] font-semibold text-ink">Choose your theme</h3>
+              <div className="flex items-center justify-between">
+                <span className="font-display text-[28px] font-medium text-gold-text">01</span>
+                <Icon name="step-choose" size={44} className="text-ink" />
+              </div>
+              <h3 className="mt-3 font-body text-[16px] font-semibold text-ink">Choose your theme</h3>
               <p className="mt-1.5 font-body text-[14.5px] text-muted">
                 Browse 600+ washable designs or send your own idea on WhatsApp.
               </p>
             </li>
             <li className="rounded-[2px] border border-rule bg-linen/60 p-6">
-              <span className="font-display text-[28px] font-medium text-gold-text">02</span>
-              <h3 className="mt-2 font-body text-[16px] font-semibold text-ink">Pick your wall size</h3>
+              <div className="flex items-center justify-between">
+                <span className="font-display text-[28px] font-medium text-gold-text">02</span>
+                <Icon name="step-size" size={44} className="text-ink" />
+              </div>
+              <h3 className="mt-3 font-body text-[16px] font-semibold text-ink">Pick your wall size</h3>
               <p className="mt-1.5 font-body text-[14.5px] text-muted">
                 Select 5x7, 6x8, 8x8, 8x10 ft, or request any custom wall and floor measurement.
               </p>
             </li>
             <li className="rounded-[2px] border border-rule bg-linen/60 p-6">
-              <span className="font-display text-[28px] font-medium text-gold-text">03</span>
-              <h3 className="mt-2 font-body text-[16px] font-semibold text-ink">Printed & delivered</h3>
+              <div className="flex items-center justify-between">
+                <span className="font-display text-[28px] font-medium text-gold-text">03</span>
+                <Icon name="step-delivered" size={44} className="text-ink" />
+              </div>
+              <h3 className="mt-3 font-body text-[16px] font-semibold text-ink">Printed & delivered</h3>
               <p className="mt-1.5 font-body text-[14.5px] text-muted">
                 Printed to order in Surat on matte fabric and shipped with tracking.
               </p>
             </li>
           </ol>
+
+          <div className="mt-10 border-t border-rule pt-8">
+            <h3 className="font-body text-[12px] font-semibold uppercase tracking-[1.5px] text-muted">
+              Browse occasions and styles
+            </h3>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              {STYLE_LINKS.map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-[2px] border border-rule bg-ivory px-3.5 font-body text-[13.5px] text-ink transition-colors hover:border-ink hover:bg-linen focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+                >
+                  <Icon name={item.icon} size={22} className="text-ink" />
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
         </Container>
       </section>
 
@@ -497,10 +545,8 @@ export default async function HomePage() {
             </h2>
 
             <ol className="mt-8 space-y-6">
-              <li className="flex gap-5">
-                <span className="font-display text-[22px] font-medium leading-none text-gold-text">
-                  01
-                </span>
+              <li className="flex items-start gap-4">
+                <Icon name="quality-check" size={32} className="mt-0.5 text-ink" />
                 <div>
                   <h3 className="font-body text-[15px] font-semibold text-ink">
                     Matte, never shiny
@@ -510,10 +556,8 @@ export default async function HomePage() {
                   </p>
                 </div>
               </li>
-              <li className="flex gap-5">
-                <span className="font-display text-[22px] font-medium leading-none text-gold-text">
-                  02
-                </span>
+              <li className="flex items-start gap-4">
+                <Icon name="washable-fabric" size={32} className="mt-0.5 text-ink" />
                 <div>
                   <h3 className="font-body text-[15px] font-semibold text-ink">
                     Washes clean
@@ -523,10 +567,8 @@ export default async function HomePage() {
                   </p>
                 </div>
               </li>
-              <li className="flex gap-5">
-                <span className="font-display text-[22px] font-medium leading-none text-gold-text">
-                  03
-                </span>
+              <li className="flex items-start gap-4">
+                <Icon name="custom-size" size={32} className="mt-0.5 text-ink" />
                 <div>
                   <h3 className="font-body text-[15px] font-semibold text-ink">
                     Printed to your wall
@@ -619,6 +661,7 @@ export default async function HomePage() {
       <section className="hidden border-t border-rule py-16 lg:block lg:py-20">
         <Container className="grid grid-cols-12 gap-12">
           <div className="col-span-5">
+            <Icon name="easy-returns" size={38} className="mb-4 text-ink" />
             <h2 className="font-display text-[44px] font-medium leading-[1.05] tracking-[-0.02em] text-ink">
               If it is not right, we fix it.
             </h2>
@@ -629,9 +672,10 @@ export default async function HomePage() {
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-5 inline-flex min-h-[44px] items-center font-body text-[14px] font-medium text-ink underline underline-offset-4 transition-colors hover:text-gold-text"
+              className="mt-5 inline-flex min-h-[44px] items-center gap-2 font-body text-[14px] font-medium text-ink underline underline-offset-4 transition-colors hover:text-gold-text"
             >
-              Ask us anything on WhatsApp
+              <Icon name="whatsapp-support" size={20} className="text-ink" />
+              <span>Ask us anything on WhatsApp</span>
             </a>
           </div>
 

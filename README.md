@@ -103,11 +103,6 @@ Inside the project, outside `web/` and `api/`, gitignored (except `.gitkeep`, `R
 ## Rules that never change
 No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in git. No hardcoded URLs. No em dashes in website copy.
 
-## Accessibility and Lighthouse CI
-- Run axe WCAG 2.2 AA checks (14 routes at `390px` and `1360px`, fails on serious/critical): `cd web && npm run test:a11y`
-- Run Lighthouse CI (mobile + desktop, 3 runs each, median scores, all 4 categories >= 90, `LCP <= 2500ms`, `CLS <= 0.1`, uses Playwright Chromium automatically): `cd web && npm run test:lighthouse`
-- Reports are written to `web/.lighthouseci/{mobile,desktop}/` (gitignored). Both checks run in `infra/ci/ci.yml`.
-
 ## Admin panel
 - Lives at `/admin` (isolated Next.js route group & layout, `noindex`, disallowed in `robots.txt`, never in `sitemap.xml`).
 - Create the first owner with Argon2id password, TOTP 2FA, and 10 recovery codes:
@@ -115,7 +110,8 @@ No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in 
 - Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
 
 ## Change log
-- 2026-12-20: Verification gap closed: configured `@axe-core/playwright` (`npm run test:a11y`, 14 routes at 390px and 1360px) and `@lhci/cli` (`npm run test:lighthouse`, mobile + desktop, 3 runs each, 4 categories >= 90, Playwright Chromium auto-detection) and wired both into `infra/ci/ci.yml`. Fixed WebP brand logos (`371 KB -> 38 KB`), AVIF media loader, single-LCP `fetchPriority="high"`, `htmlLimitedBots: /.*/` for `<head>` meta tags, `/shop` sr-only `<h2>`, `/cart` + `/checkout` `min-h-[320px]` CLS stability, and `localhost:3000` LHCI origin matching `CORS_ORIGINS`.
+- 2026-12-20: Implemented Step 21 Crafted Icon System (29 duotone 48px SVGs in `web/src/icons/source/`, SVGO build and validator in `scripts/build_icons.mjs` + `scripts/test_icons.mjs`, `2.63 KB` gzip sprite, typed `<Icon>` component, dev-only `/dev/icons` preview, applied across home, shop, product, cart, checkout, studios, about, contact, 404, and admin empty orders, `docs/ICONS.md`).
+- 2026-12-20: Crafted icon system (1.20, Step 21): duotone SVG icons, license record, sprite build.
 - 2026-12-20: Image quality rules (1.19) and Step 20: originals untouched, SSIM quality gate, AVIF then WebP then JPEG, JPEG for link previews and feeds, error standards.
 - 2026-12-20: Responsive standards (1.18) and Step 19: device matrix, automatic layout checks, visual regression.
 - 2026-12-20: Conversion standards (1.17) and Step 18: windowed pagination, 24 per page, funnel analytics, no hardcoded badges.

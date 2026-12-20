@@ -13,6 +13,7 @@ import {
 } from "@/components/shop/shop-toolbar";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
+import { Icon } from "@/components/ui/icon";
 import { listProducts, type ProductSort } from "@/lib/api-client";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { PRICE_OPTIONS } from "@/lib/shop-constants";
@@ -317,6 +318,7 @@ export default async function ShopPage({
               </div>
             ) : data.items.length === 0 ? (
               <div className="rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
+                <Icon name="empty-results" size={56} className="mx-auto mb-4 text-ink" />
                 <h2 className="font-display text-[34px] font-medium leading-[1.08] text-ink">
                   No backdrops match those filters.
                 </h2>
