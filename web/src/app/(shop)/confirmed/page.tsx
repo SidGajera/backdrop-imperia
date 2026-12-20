@@ -5,7 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { formatInrFromPaise, getApiBaseUrl } from "@/lib/api-client";
+import { MediaImage } from "@/components/ui/media-image";
+import { formatInrFromPaise, getApiBaseUrl, listProducts } from "@/lib/api-client";
 import { getBrowserApiBaseUrl } from "@/lib/env";
 import { siteConfig } from "@/lib/site-config";
 
@@ -52,6 +53,16 @@ export default async function OrderConfirmedPage({
   const { order: orderNumber = "", via } = await searchParams;
   const order = await fetchOrder(orderNumber);
   const publicApiBase = getBrowserApiBaseUrl();
+  let confirmMedia = null;
+  try {
+    const res = await listProducts(
+      { sort: "featured", page: 1, page_size: 4 },
+      { next: { revalidate: 60 } },
+    );
+    confirmMedia = res.items.find((p) => p.primary_media)?.primary_media ?? null;
+  } catch {
+    confirmMedia = null;
+  }
 
   const isEnquiry = via === "whatsapp" || order?.payment_method === "whatsapp_enquiry";
 
@@ -159,10 +170,18 @@ export default async function OrderConfirmedPage({
         </div>
 
         <div className="lg:col-span-6">
-          <div className="flex aspect-[4/5] w-full items-center justify-center rounded-[2px] border border-rule bg-placeholder p-6 text-center">
-            <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
-              Order confirmation photo loads from media service
-            </span>
+          <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[2px] border border-rule bg-placeholder">
+            {confirmMedia ? (
+              <MediaImage
+                objectKey={confirmMedia.object_key}
+                alt={confirmMedia.alt_text}
+                fill
+                priority
+                blurDataURL={confirmMedia.blur_data_url ?? undefined}
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="object-cover"
+              />
+            ) : null}
           </div>
         </div>
       </Container>

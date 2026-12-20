@@ -1,10 +1,13 @@
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.database import get_db
 from app.integrations.marketing import send_ga4_mp_event, send_meta_capi_event
+from app.models.telemetry import AnalyticsEvent
 
 router = APIRouter(prefix="/marketing", tags=["marketing"])
 
@@ -39,7 +42,10 @@ class MarketingEventResponse(BaseModel):
 
 
 @router.post("/events", response_model=MarketingEventResponse)
-def track_server_event(payload: MarketingEventRequest) -> MarketingEventResponse:
+def track_server_event(
+    payload: MarketingEventRequest,
+    db: Session = Depends(get_db),  # noqa: B008
+) -> MarketingEventResponse:
     if not payload.consent_granted:
         return MarketingEventResponse(
             status="blocked_no_consent",
@@ -64,6 +70,18 @@ def track_server_event(payload: MarketingEventRequest) -> MarketingEventResponse
         source_url=payload.source_url,
         params=payload.params,
     )
+    db.add(
+        AnalyticsEvent(
+            event_id=payload.event_id[:64],
+            event_name=payload.event_name,
+            source_url=payload.source_url,
+            consent_granted=True,
+            ga4_status=ga4,
+            meta_capi_status=meta,
+            payload_json=payload.params,
+        )
+    )
+    db.commit()
     return MarketingEventResponse(
         status="dispatched",
         event_name=payload.event_name,

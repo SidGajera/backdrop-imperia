@@ -106,7 +106,7 @@ export function ContactForm() {
             placeholder="Theme, size, date, or a question"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            className="w-full rounded-[2px] border border-ink bg-ivory p-4 font-body text-[15px] text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+            className="w-full rounded-[2px] border border-ink bg-ivory p-4 font-body text-[16px] text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
           />
         </div>
       </div>

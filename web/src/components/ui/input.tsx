@@ -32,7 +32,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         aria-invalid={error ? true : undefined}
         aria-describedby={messageId}
         className={cn(
-          "min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory px-4 font-body text-[15px] text-ink placeholder:text-muted/75 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text disabled:cursor-not-allowed disabled:opacity-60",
+          "min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory px-4 font-body text-[16px] text-ink placeholder:text-muted/75 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text disabled:cursor-not-allowed disabled:opacity-60",
           error && "border-error",
           className,
         )}

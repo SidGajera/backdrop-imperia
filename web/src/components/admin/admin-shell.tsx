@@ -153,6 +153,7 @@ export function AdminEmptyState({
 
 const NAV_ITEMS = [
   { href: ROUTES.admin, label: "Dashboard", icon: LayoutDashboard, perm: "dashboard:read" },
+  { href: ROUTES.adminFunnel, label: "Funnel", icon: ClipboardList, perm: "dashboard:read" },
   { href: ROUTES.adminProducts, label: "Products", icon: Package, perm: "products:read" },
   { href: ROUTES.adminMedia, label: "Media library", icon: ImageIcon, perm: "media:read" },
   {

@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     db_pool_timeout: int = Field(default=30)
     db_pool_recycle: int = Field(default=1800)
 
+    # Conversion badge thresholds (real DB data only; 0 disables "New" until launch)
+    badge_bestseller_min_orders: int = Field(default=5)
+    badge_new_days: int = Field(default=0)
+
     # Append-only high-volume table retention windows (days)
     retention_days_audit_log: int = Field(default=365)
     retention_days_analytics_events: int = Field(default=90)

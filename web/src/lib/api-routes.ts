@@ -3,6 +3,8 @@ export const API_ROUTES = {
   collections: "/api/v1/collections",
   collection: (slug: string) => `/api/v1/collections/${encodeURIComponent(slug)}`,
   products: "/api/v1/products",
+  productsSuggest: (q: string) =>
+    `/api/v1/products/suggest?q=${encodeURIComponent(q)}`,
   product: (slug: string) => `/api/v1/products/${encodeURIComponent(slug)}`,
   cart: "/api/v1/cart",
   cartItems: "/api/v1/cart/items",
@@ -69,5 +71,6 @@ export const API_ROUTES = {
   adminUserResetPassword: (id: number) => `/api/v1/admin/users/${id}/reset-password`,
   adminUserReset2fa: (id: number) => `/api/v1/admin/users/${id}/reset-2fa`,
   adminAuditLog: "/api/v1/admin/audit-log",
+  adminFunnel: "/api/v1/admin/funnel",
   siteSettingsPublic: "/api/v1/site-settings",
 } as const;

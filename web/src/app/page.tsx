@@ -97,10 +97,63 @@ async function fetchBestsellers(): Promise<ProductListItem[]> {
   }
 }
 
+async function fetchCollectionMedia(collectionSlug: string) {
+  try {
+    const res = await listProducts(
+      { collection: collectionSlug, sort: "featured", page: 1, page_size: 4 },
+      { next: { revalidate: 60 } },
+    );
+    return res.items.find((p) => p.primary_media)?.primary_media ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchProductMedia(slug: string) {
+  try {
+    const res = await listProducts(
+      { q: slug.replace(/-/g, " "), sort: "featured", page: 1, page_size: 4 },
+      { next: { revalidate: 60 } },
+    );
+    return (
+      res.items.find((p) => p.slug === slug)?.primary_media ??
+      res.items.find((p) => p.primary_media)?.primary_media ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
 export default async function HomePage() {
-  const bestsellers = await fetchBestsellers();
-  const heroProduct = bestsellers.find((p) => p.slug === "newborn-boho") ?? bestsellers[0];
-  const heroMedia = heroProduct?.primary_media ?? null;
+  const [
+    bestsellers,
+    newbornMedia,
+    birthdayMedia,
+    maternityMedia,
+    festivalMedia,
+    textureMedia,
+    studioMedia,
+  ] = await Promise.all([
+    fetchBestsellers(),
+    fetchProductMedia("newborn-boho"),
+    fetchCollectionMedia("birthday"),
+    fetchCollectionMedia("maternity"),
+    fetchCollectionMedia("festival"),
+    fetchCollectionMedia("texture"),
+    fetchCollectionMedia("luxury"),
+  ]);
+  const momentMediaBySlug: Record<string, typeof newbornMedia> = {
+    newborn: newbornMedia,
+    birthday: birthdayMedia,
+    maternity: maternityMedia,
+    festival: festivalMedia,
+  };
+  const heroProduct =
+    bestsellers.find((p) => p.slug === "newborn-boho" && p.primary_media) ??
+    bestsellers.find((p) => p.primary_media) ??
+    bestsellers[0];
+  const heroMedia = heroProduct?.primary_media ?? newbornMedia ?? null;
   const startingPrice = formatInrFromPaise(siteConfig.brand.startingPriceInr * 100);
   const whatsappUrl = buildWhatsAppUrl(
     "Hello Backdrop Imperia, I would like to ask about a backdrop.",
@@ -175,7 +228,7 @@ export default async function HomePage() {
                     fill
                     priority
                     blurDataURL={heroMedia.blur_data_url ?? undefined}
-                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    sizes="(max-width: 640px) calc(100vw - 40px), (max-width: 1024px) 92vw, 50vw"
                     className="object-cover"
                   />
                 ) : (
@@ -309,25 +362,36 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-7 grid grid-cols-2 gap-4 lg:mt-9 lg:grid-cols-4 lg:gap-5">
-            {MOMENT_CARDS.map((card, index) => (
-              <Link
-                key={card.slug}
-                href={card.href}
-                className={`group relative block aspect-[3/4] overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text ${
-                  index === 0 || index === 3 ? "block" : "block"
-                }`}
-              >
-                <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/25 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
-                  <p className="font-display text-[26px] font-medium leading-none text-ivory sm:text-[30px]">
-                    {card.title}
-                  </p>
-                  <p className="mt-1.5 hidden font-body text-[12.5px] text-ivory/85 sm:block">
-                    {card.subtitle}
-                  </p>
-                </div>
-              </Link>
-            ))}
+            {MOMENT_CARDS.map((card) => {
+              const cardMedia = momentMediaBySlug[card.slug] ?? heroMedia;
+              return (
+                <Link
+                  key={card.slug}
+                  href={card.href}
+                  className="group relative block aspect-[3/4] overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text"
+                >
+                  {cardMedia ? (
+                    <MediaImage
+                      objectKey={cardMedia.object_key}
+                      alt={`${card.title} photography backdrops`}
+                      fill
+                      blurDataURL={cardMedia.blur_data_url ?? undefined}
+                      sizes="(max-width: 1024px) 50vw, 25vw"
+                      className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  ) : null}
+                  <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/25 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                    <p className="font-display text-[26px] font-medium leading-none text-ivory sm:text-[30px]">
+                      {card.title}
+                    </p>
+                    <p className="mt-1.5 hidden font-body text-[12.5px] text-ivory/85 sm:block">
+                      {card.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </Container>
       </section>
@@ -376,13 +440,55 @@ export default async function HomePage() {
         </Container>
       </section>
 
+      {/* 5b. How it works (3 steps: Choose, Size, Delivered) */}
+      <section className="border-t border-rule bg-ivory py-12 lg:py-16">
+        <Container>
+          <div className="max-w-[540px]">
+            <Eyebrow>How it works</Eyebrow>
+            <h2 className="mt-3 font-display text-[36px] font-medium leading-[1.05] text-ink sm:text-[44px]">
+              From screen to studio in three simple steps.
+            </h2>
+          </div>
+          <ol className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            <li className="rounded-[2px] border border-rule bg-linen/60 p-6">
+              <span className="font-display text-[28px] font-medium text-gold-text">01</span>
+              <h3 className="mt-2 font-body text-[16px] font-semibold text-ink">Choose your theme</h3>
+              <p className="mt-1.5 font-body text-[14.5px] text-muted">
+                Browse 600+ washable designs or send your own idea on WhatsApp.
+              </p>
+            </li>
+            <li className="rounded-[2px] border border-rule bg-linen/60 p-6">
+              <span className="font-display text-[28px] font-medium text-gold-text">02</span>
+              <h3 className="mt-2 font-body text-[16px] font-semibold text-ink">Pick your wall size</h3>
+              <p className="mt-1.5 font-body text-[14.5px] text-muted">
+                Select 5x7, 6x8, 8x8, 8x10 ft, or request any custom wall and floor measurement.
+              </p>
+            </li>
+            <li className="rounded-[2px] border border-rule bg-linen/60 p-6">
+              <span className="font-display text-[28px] font-medium text-gold-text">03</span>
+              <h3 className="mt-2 font-body text-[16px] font-semibold text-ink">Printed & delivered</h3>
+              <p className="mt-1.5 font-body text-[14.5px] text-muted">
+                Printed to order in Surat on matte fabric and shipped with tracking.
+              </p>
+            </li>
+          </ol>
+        </Container>
+      </section>
+
       {/* 6. Why it feels different */}
       <section className="hidden border-y border-rule bg-linen lg:block">
         <div className="mx-auto grid max-w-[1360px] grid-cols-12 items-stretch">
-          <div className="col-span-6 flex min-h-[520px] items-center justify-center bg-placeholder p-8 text-center">
-            <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
-              Workshop fabric photo loads from media service
-            </span>
+          <div className="relative col-span-6 min-h-[520px] overflow-hidden bg-placeholder">
+            {(textureMedia ?? heroMedia) ? (
+              <MediaImage
+                objectKey={(textureMedia ?? heroMedia)!.object_key}
+                alt={(textureMedia ?? heroMedia)!.alt_text}
+                fill
+                blurDataURL={(textureMedia ?? heroMedia)!.blur_data_url ?? undefined}
+                sizes="50vw"
+                className="object-cover"
+              />
+            ) : null}
           </div>
           <div className="col-span-6 flex flex-col justify-center px-14 py-16">
             <Eyebrow>Why it feels different</Eyebrow>
@@ -466,10 +572,17 @@ export default async function HomePage() {
             </div>
           </div>
           <div className="col-span-7">
-            <div className="flex aspect-[16/10] w-full items-center justify-center rounded-[2px] border border-dark-rule bg-placeholder p-6 text-center">
-              <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
-                Studio set photo loads from media service
-              </span>
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[2px] border border-dark-rule bg-placeholder">
+              {(studioMedia ?? heroMedia) ? (
+                <MediaImage
+                  objectKey={(studioMedia ?? heroMedia)!.object_key}
+                  alt={(studioMedia ?? heroMedia)!.alt_text}
+                  fill
+                  blurDataURL={(studioMedia ?? heroMedia)!.blur_data_url ?? undefined}
+                  sizes="58vw"
+                  className="object-cover"
+                />
+              ) : null}
             </div>
           </div>
         </Container>

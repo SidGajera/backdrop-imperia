@@ -3,7 +3,11 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { MediaImage } from "@/components/ui/media-image";
+import { listProducts } from "@/lib/api-client";
 import { siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Our Story",
@@ -27,7 +31,18 @@ const VALUES = [
   },
 ] as const;
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  let workshopMedia = null;
+  try {
+    const res = await listProducts(
+      { collection: "texture", sort: "featured", page: 1, page_size: 4 },
+      { next: { revalidate: 60 } },
+    );
+    workshopMedia = res.items.find((p) => p.primary_media)?.primary_media ?? null;
+  } catch {
+    workshopMedia = null;
+  }
+
   return (
     <>
       <section className="py-12 lg:py-20">
@@ -42,10 +57,18 @@ export default function AboutPage() {
             </p>
           </div>
           <div className="lg:col-span-6">
-            <div className="flex aspect-[4/4] w-full items-center justify-center rounded-[2px] border border-rule bg-placeholder p-6 text-center">
-              <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
-                Workshop photo loads from media service
-              </span>
+            <div className="relative aspect-[4/4] w-full overflow-hidden rounded-[2px] border border-rule bg-placeholder">
+              {workshopMedia ? (
+                <MediaImage
+                  objectKey={workshopMedia.object_key}
+                  alt={workshopMedia.alt_text}
+                  fill
+                  priority
+                  blurDataURL={workshopMedia.blur_data_url ?? undefined}
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover"
+                />
+              ) : null}
             </div>
           </div>
         </Container>

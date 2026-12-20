@@ -1,5 +1,8 @@
+from datetime import UTC, datetime
+
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.integrations.storage import StorageAdapter
 from app.models.catalog import MediaAsset, Product
 from app.repositories.catalog import (
@@ -43,6 +46,26 @@ def _to_media_out(asset: MediaAsset, storage: StorageAdapter) -> ProductMediaOut
     )
 
 
+def _compute_real_badge(product: Product) -> str | None:
+    """Compute product badge strictly from real DB metrics (PROMPT.md 1.17)."""
+    settings = get_settings()
+    if (
+        settings.badge_bestseller_min_orders > 0
+        and product.order_count >= settings.badge_bestseller_min_orders
+    ):
+        return "Bestseller"
+    if settings.badge_new_days > 0 and product.created_at is not None:
+        created = (
+            product.created_at
+            if product.created_at.tzinfo is not None
+            else product.created_at.replace(tzinfo=UTC)
+        )
+        age_days = (datetime.now(UTC) - created).days
+        if 0 <= age_days <= settings.badge_new_days:
+            return "New"
+    return None
+
+
 def _to_product_list_item(product: Product, storage: StorageAdapter) -> ProductListItem:
     media = get_sorted_media(product)
     active_variants = sorted(
@@ -55,7 +78,7 @@ def _to_product_list_item(product: Product, storage: StorageAdapter) -> ProductL
         name=product.name,
         occasion=product.occasion,
         style=product.style,
-        badge=product.badge,
+        badge=_compute_real_badge(product),
         short_description=product.short_description,
         starting_price_paise=product.starting_price_paise,
         is_featured=product.is_featured,

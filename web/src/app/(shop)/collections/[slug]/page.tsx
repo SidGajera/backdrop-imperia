@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListViewTracker } from "@/components/marketing/list-view-tracker";
 import { JsonLd } from "@/components/seo/json-ld";
+import { Pagination } from "@/components/shop/pagination";
 import { ProductCard } from "@/components/shop/product-card";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -75,7 +76,7 @@ export default async function CollectionPage({
   }
 
   const products = await listProducts(
-    { collection: collection.slug, page, page_size: 12 },
+    { collection: collection.slug, page, page_size: 24 },
     { cache: "no-store" },
   );
 
@@ -140,7 +141,16 @@ export default async function CollectionPage({
           ))}
         </div>
 
-        <div className="mt-12 flex justify-center">
+        <Pagination
+          currentPage={products.page}
+          totalPages={products.total_pages}
+          totalItems={products.total}
+          pageSize={products.page_size}
+          basePath={`/collections/${collection.slug}`}
+          baseQuery={sp}
+        />
+
+        <div className="mt-10 flex justify-center">
           <Link href="/shop" className={buttonClasses({ variant: "outline", size: "md" })}>
             Browse all backdrops
           </Link>

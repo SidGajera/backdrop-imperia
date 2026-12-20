@@ -96,7 +96,7 @@ export function ShopFilters({
           <button
             type="button"
             onClick={clearAll}
-            className="min-h-[36px] font-body text-[13px] text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+            className="min-h-[44px] font-body text-[13px] text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
           >
             Clear all
           </button>
@@ -202,7 +202,7 @@ export function ShopFilters({
                 aria-pressed={active}
                 onClick={() => toggleMultiValue("size", paramValue)}
                 className={cn(
-                  "min-h-[40px] rounded-[2px] border px-3 font-body text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text",
+                  "min-h-[44px] rounded-[2px] border px-3 font-body text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text",
                   active
                     ? "border-ink bg-ink text-ivory"
                     : "border-ink bg-ivory text-ink hover:bg-linen",

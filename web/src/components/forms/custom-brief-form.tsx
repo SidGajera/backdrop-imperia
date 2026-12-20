@@ -103,7 +103,7 @@ export function CustomBriefForm() {
             id="custom-theme-select"
             value={themeOrDesign}
             onChange={(event) => setThemeOrDesign(event.target.value)}
-            className="min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory px-4 font-body text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+            className="min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory px-4 font-body text-[16px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
           >
             {THEME_OPTIONS.map((theme) => (
               <option key={theme} value={theme}>

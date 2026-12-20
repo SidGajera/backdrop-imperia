@@ -93,7 +93,7 @@ export function CartView() {
 
   if (loading) {
     return (
-      <div className="rounded-[2px] border border-rule bg-linen p-8 font-body text-[15px] text-muted">
+      <div className="flex min-h-[320px] items-center justify-center rounded-[2px] border border-rule bg-linen px-6 py-14 text-center font-body text-[15px] text-muted">
         Loading your bag...
       </div>
     );
@@ -101,7 +101,7 @@ export function CartView() {
 
   if (error) {
     return (
-      <div role="alert" className="rounded-[2px] border border-error/40 bg-linen p-8 font-body text-[15px] text-error">
+      <div role="alert" className="flex min-h-[320px] items-center justify-center rounded-[2px] border border-error/40 bg-linen px-6 py-14 text-center font-body text-[15px] text-error">
         {error}
       </div>
     );
@@ -109,7 +109,7 @@ export function CartView() {
 
   if (!cart || cart.items.length === 0) {
     return (
-      <div className="rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
+      <div className="flex min-h-[320px] flex-col items-center justify-center rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
         <h2 className="font-display text-[36px] font-medium text-ink">Your bag is empty.</h2>
         <p className="mx-auto mt-3 max-w-[420px] font-body text-[15px] text-muted">
           Browse washable backdrops printed to order in Surat and pick your size.
@@ -249,6 +249,10 @@ export function CartView() {
               </dd>
             </div>
           </dl>
+
+          <p className="mt-4 font-body text-[12.5px] text-muted">
+            Secure payment with UPI, Cards, or NetBanking via Razorpay. GST invoice included.
+          </p>
 
           <div className="mt-6 flex flex-col gap-3">
             <Link

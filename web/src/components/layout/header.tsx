@@ -78,13 +78,13 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-rule bg-ivory">
-      <Container className="flex min-h-[72px] items-center justify-between gap-2 py-3 sm:gap-4 lg:min-h-[84px]">
+      <Container className="flex min-h-[72px] items-center justify-between gap-1.5 px-3 py-3 sm:gap-4 sm:px-6 lg:min-h-[84px]">
         <Link
           href="/"
-          className="inline-flex min-h-[44px] shrink-0 items-center rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text"
+          className="inline-flex min-h-[44px] min-w-0 shrink items-center overflow-hidden rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text"
           aria-label={`${siteConfig.brand.name} home`}
         >
-          <Logo tone="light" priority className="h-[21px] sm:h-[26px] xl:h-[30px]" />
+          <Logo tone="light" priority className="h-[16px] w-auto max-w-full sm:h-[26px] xl:h-[30px]" />
         </Link>
 
         <nav
@@ -102,7 +102,7 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -141,7 +141,7 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
             className={buttonClasses({
               variant: "primary",
               size: "compact",
-              className: "px-4 text-[13.5px] sm:px-5",
+              className: "px-2.5 text-[13px] sm:px-5 sm:text-[13.5px]",
             })}
             aria-label={bagCount > 0 ? `Bag, ${bagCount} items` : "Bag"}
           >

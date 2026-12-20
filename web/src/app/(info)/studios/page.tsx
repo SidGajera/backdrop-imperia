@@ -3,7 +3,11 @@ import { StudioEnquiryForm } from "@/components/forms/studio-enquiry-form";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { MediaImage } from "@/components/ui/media-image";
+import { listProducts } from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Studio Backdrop Sets (3, 6 or 12 Themes)",
@@ -64,10 +68,20 @@ const STUDIO_PERKS = [
   },
 ] as const;
 
-export default function StudiosPage() {
+export default async function StudiosPage() {
   const whatsappUrl = buildWhatsAppUrl(
     "Hello Backdrop Imperia, I would like studio set pricing for my floor plan.",
   );
+  let studioMedia = null;
+  try {
+    const res = await listProducts(
+      { collection: "luxury", sort: "featured", page: 1, page_size: 4 },
+      { next: { revalidate: 60 } },
+    );
+    studioMedia = res.items.find((p) => p.primary_media)?.primary_media ?? null;
+  } catch {
+    studioMedia = null;
+  }
 
   return (
     <>
@@ -94,10 +108,18 @@ export default function StudiosPage() {
             </div>
           </div>
           <div className="lg:col-span-6">
-            <div className="flex aspect-[16/10] w-full items-center justify-center rounded-[2px] border border-dark-rule bg-placeholder p-6 text-center">
-              <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
-                Studio set hero photo loads from media service
-              </span>
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[2px] border border-dark-rule bg-placeholder">
+              {studioMedia ? (
+                <MediaImage
+                  objectKey={studioMedia.object_key}
+                  alt={studioMedia.alt_text}
+                  fill
+                  priority
+                  blurDataURL={studioMedia.blur_data_url ?? undefined}
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover"
+                />
+              ) : null}
             </div>
           </div>
         </Container>

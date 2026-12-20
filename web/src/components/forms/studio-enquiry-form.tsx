@@ -114,7 +114,7 @@ export function StudioEnquiryForm({ defaultTier = "6 themes" }: { defaultTier?: 
             id="studio-set-tier"
             value={setTier}
             onChange={(event) => setSetTier(event.target.value)}
-            className="min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory px-4 font-body text-[15px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+            className="min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory px-4 font-body text-[16px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
           >
             <option value="3 themes">Starter (3 themes)</option>
             <option value="6 themes">Working studio (6 themes)</option>
@@ -139,7 +139,7 @@ export function StudioEnquiryForm({ defaultTier = "6 themes" }: { defaultTier?: 
           placeholder="Newborn boho, Jungle safari, Maternity taupe..."
           value={themesNotes}
           onChange={(event) => setThemesNotes(event.target.value)}
-          className="w-full rounded-[2px] border border-ink bg-ivory p-4 font-body text-[15px] text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+          className="w-full rounded-[2px] border border-ink bg-ivory p-4 font-body text-[16px] text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
         />
       </div>
 

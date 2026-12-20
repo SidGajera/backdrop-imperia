@@ -8,7 +8,7 @@ export function AnnouncementBar() {
 
   return (
     <div className="bg-ink text-ivory">
-      <Container className="flex min-h-[36px] items-center justify-center py-2 text-[12.5px] font-medium leading-none tracking-[0.02em] lg:justify-between">
+      <Container className="flex min-h-[36px] items-center justify-center px-3 py-2 text-center text-[12px] font-medium leading-snug tracking-[0.02em] sm:px-6 sm:text-[12.5px] lg:justify-between">
         <p className="hidden lg:block">{siteConfig.announcement.left}</p>
 
         <a

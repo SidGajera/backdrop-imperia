@@ -23,7 +23,7 @@ export function ConsentBanner() {
     <aside
       role="dialog"
       aria-label="Cookie and analytics preferences"
-      className="fixed right-3 bottom-3 left-3 z-50 mx-auto max-w-[760px] rounded-[2px] border border-dark-rule bg-ink px-4 py-3.5 text-ivory shadow-lg sm:right-4 sm:bottom-6 sm:left-4 sm:p-5"
+      className="fixed right-3 bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-3 z-50 mx-auto max-w-[760px] rounded-[2px] border border-dark-rule bg-ink px-4 py-3.5 text-ivory shadow-lg sm:right-4 sm:bottom-6 sm:left-4 sm:p-5"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <p className="font-body text-[12.5px] leading-[1.45] text-ivory/90 sm:text-[13.5px]">

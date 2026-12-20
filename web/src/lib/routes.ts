@@ -37,6 +37,7 @@ export const ROUTES = {
   adminSettings: "/admin/settings",
   adminUsers: "/admin/users",
   adminAuditLog: "/admin/audit-log",
+  adminFunnel: "/admin/funnel",
   adminSessions: "/admin/sessions",
   mediaTest: "/media-test",
   googleMerchantFeed: "/feeds/google-merchant.xml",

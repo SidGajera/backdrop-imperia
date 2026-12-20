@@ -9,6 +9,7 @@ from app.models.catalog import (
     MediaAsset,
     Product,
     ProductCollection,
+    ProductMedia,
     ProductVariant,
 )
 from app.models.order import Review
@@ -34,7 +35,12 @@ def _normalize_size_token(raw: str) -> str:
 
 
 def _apply_filters(stmt, session: Session, params: ProductFilterParams):  # type: ignore[no-untyped-def]
-    stmt = stmt.where(Product.status == "published", Product.deleted_at.is_(None))
+    has_media = select(ProductMedia.product_id).distinct()
+    stmt = stmt.where(
+        Product.status == "published",
+        Product.deleted_at.is_(None),
+        Product.id.in_(has_media),
+    )
 
     if params.occasions:
         lowered = [occ.lower() for occ in params.occasions]

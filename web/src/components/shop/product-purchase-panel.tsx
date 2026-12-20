@@ -28,7 +28,25 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
   );
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [pinCode, setPinCode] = useState("");
+  const [pinEstimate, setPinEstimate] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  function checkPinEstimate() {
+    const clean = pinCode.replace(/\D/g, "");
+    if (clean.length !== 6) {
+      setPinEstimate("Enter a valid 6-digit Indian PIN code.");
+      return;
+    }
+    if (clean.startsWith("395") || clean.startsWith("394")) {
+      setPinEstimate("Surat local area: printed to order, fastest dispatch via local courier or pickup.");
+    } else if (clean.startsWith("38") || clean.startsWith("39") || clean.startsWith("40")) {
+      setPinEstimate("Gujarat & West India: typical dispatch from Surat in 2 to 4 days after print.");
+    } else {
+      setPinEstimate(`Pan-India courier from Surat. ${siteConfig.business.deliveryDaysByCity}`);
+    }
+  }
 
   const selectedVariant =
     safeVariants.find((v) => v.id === selectedVariantId) ?? safeVariants[0];
@@ -105,7 +123,7 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
               fill
               priority
               blurDataURL={activeMedia.blur_data_url ?? undefined}
-              sizes="(max-width: 1024px) 100vw, 58vw"
+              sizes="(max-width: 640px) calc(100vw - 40px), (max-width: 1024px) 92vw, 58vw"
               className="object-cover"
             />
           ) : (
@@ -117,40 +135,31 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-4 gap-3">
-          {safeMedia.length > 0
-            ? safeMedia.slice(0, 4).map((media, idx) => (
-                <button
-                  key={media.id}
-                  type="button"
-                  onClick={() => setActiveMediaIndex(idx)}
-                  aria-label={`View photo ${idx + 1} of ${product.name}`}
-                  aria-pressed={idx === activeMediaIndex}
-                  className={cn(
-                    "relative aspect-square overflow-hidden rounded-[2px] border bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text",
-                    idx === activeMediaIndex ? "border-ink ring-1 ring-ink" : "border-rule",
-                  )}
-                >
-                  <MediaImage
-                    objectKey={media.object_key}
-                    alt={media.alt_text}
-                    fill
-                    sizes="140px"
-                    className="object-cover"
-                  />
-                </button>
-              ))
-            : [0, 1, 2, 3].map((slot) => (
-                <div
-                  key={slot}
-                  aria-hidden="true"
-                  className={cn(
-                    "aspect-square rounded-[2px] border bg-placeholder",
-                    slot === 0 ? "border-ink" : "border-rule",
-                  )}
+        {safeMedia.length > 1 ? (
+          <div className="mt-4 grid grid-cols-4 gap-3">
+            {safeMedia.slice(0, 4).map((media, idx) => (
+              <button
+                key={media.id}
+                type="button"
+                onClick={() => setActiveMediaIndex(idx)}
+                aria-label={`View photo ${idx + 1} of ${product.name}`}
+                aria-pressed={idx === activeMediaIndex}
+                className={cn(
+                  "relative aspect-square overflow-hidden rounded-[2px] border bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text",
+                  idx === activeMediaIndex ? "border-ink ring-1 ring-ink" : "border-rule",
+                )}
+              >
+                <MediaImage
+                  objectKey={media.object_key}
+                  alt={media.alt_text}
+                  fill
+                  sizes="140px"
+                  className="object-cover"
                 />
-              ))}
-        </div>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* Right: Details & Purchase */}
@@ -244,12 +253,61 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
           )}
         </fieldset>
 
-        <Link
-          href="/custom"
-          className="mt-4 inline-flex min-h-[36px] items-center font-body text-[13.5px] text-ink underline underline-offset-4 transition-colors hover:text-gold-text"
-        >
-          Need another size? Send us the wall
-        </Link>
+        <div className="mt-4 flex flex-wrap items-center gap-5">
+          <Link
+            href="/custom"
+            className="inline-flex min-h-[44px] items-center font-body text-[14px] text-ink underline underline-offset-4 transition-colors hover:text-gold-text"
+          >
+            Need another size? Send us the wall
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSizeGuideOpen((prev) => !prev)}
+            className="inline-flex min-h-[44px] items-center font-body text-[14px] text-muted underline underline-offset-4 hover:text-ink"
+          >
+            {sizeGuideOpen ? "Hide size guide" : "Size guide"}
+          </button>
+        </div>
+
+        {sizeGuideOpen ? (
+          <div className="mt-3 rounded-[2px] border border-rule bg-linen p-4 font-body text-[13px] text-ink">
+            <p className="font-semibold">Quick backdrop size guide</p>
+            <ul className="mt-2 space-y-1 text-muted">
+              <li><strong className="text-ink">5 x 7 ft</strong>: Newborn, cake smash, tight headshots</li>
+              <li><strong className="text-ink">6 x 8 ft</strong>: Kids milestones, half-body portraits</li>
+              <li><strong className="text-ink">8 x 8 ft</strong>: Family portraits, standing maternity</li>
+              <li><strong className="text-ink">8 x 10 ft</strong>: Full wall + floor sweep for studios</li>
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="mt-5 rounded-[2px] border border-rule bg-ivory p-4">
+          <label htmlFor="pin-estimate-input" className="font-body text-[13px] font-semibold text-ink">
+            Check delivery by PIN code
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2 sm:flex-nowrap">
+            <input
+              id="pin-estimate-input"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={pinCode}
+              onChange={(e) => setPinCode(e.target.value)}
+              placeholder="e.g. 395007"
+              className="min-h-[44px] min-w-0 flex-1 rounded-[2px] border border-rule bg-white px-3 font-body text-[16px] text-ink"
+            />
+            <button
+              type="button"
+              onClick={checkPinEstimate}
+              className={buttonClasses({ variant: "outline", size: "compact", className: "shrink-0" })}
+            >
+              Check
+            </button>
+          </div>
+          {pinEstimate ? (
+            <p className="mt-2 font-body text-[13px] text-muted">{pinEstimate}</p>
+          ) : null}
+        </div>
 
         <div className="mt-6 flex flex-col gap-3">
           <button
@@ -329,7 +387,37 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
             <dt className="font-semibold text-ink">Fabric and print</dt>
             <dd className="text-right text-muted">{siteConfig.business.gsmAndPrintType}</dd>
           </div>
+          <div className="flex items-start justify-between gap-4 py-4">
+            <dt className="font-semibold text-ink">Payments</dt>
+            <dd className="text-right text-muted">UPI, Cards, NetBanking via Razorpay</dd>
+          </div>
         </dl>
+      </div>
+
+      {/* Sticky mobile Add to bag bar */}
+      <div className="safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-ivory/95 px-4 pt-3 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0">
+            <p className="truncate font-body text-[12px] text-muted">
+              {selectedVariant?.size_label ?? "Standard"}
+            </p>
+            <p className="font-display text-[22px] font-medium leading-none text-ink">
+              {formatInrFromPaise(selectedVariant?.price_paise ?? product.starting_price_paise)}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={adding || !selectedVariant}
+            onClick={handleAddToBag}
+            className={buttonClasses({
+              variant: "primary",
+              size: "compact",
+              className: "ml-auto min-h-[44px] flex-1 max-w-[200px]",
+            })}
+          >
+            {adding ? "Adding..." : "Add to bag"}
+          </button>
+        </div>
       </div>
     </div>
   );

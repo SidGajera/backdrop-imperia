@@ -36,6 +36,7 @@ export const viewport: Viewport = {
   themeColor: "#12241D",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
@@ -99,7 +100,7 @@ export default async function RootLayout({
       lang={siteConfig.brand.hreflang}
       className={`${cormorant.variable} ${hanken.variable}`}
     >
-      <body className="flex min-h-screen flex-col bg-ivory font-body text-ink">
+      <body className="flex min-h-dvh flex-col bg-ivory font-body text-ink">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[2px] focus:bg-ink focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-ivory focus:outline-2 focus:outline-offset-2 focus:outline-gold-light"

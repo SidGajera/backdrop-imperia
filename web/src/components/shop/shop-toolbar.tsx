@@ -1,10 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { trackMarketingEvent } from "@/lib/analytics";
-import type { ProductSort } from "@/lib/api-client";
+import { formatInrFromPaise, type ProductSort } from "@/lib/api-client";
+import { API_ROUTES } from "@/lib/api-routes";
+import { ROUTES } from "@/lib/routes";
+import { apiUrl } from "@/lib/urls";
+
+type SuggestResponse = {
+  products: Array<{
+    slug: string;
+    name: string;
+    occasion: string;
+    starting_price_paise: number;
+    image_url: string | null;
+  }>;
+  collections: Array<{ slug: string; name: string }>;
+};
 
 export type ActiveChip = {
   id: string;
@@ -33,9 +48,37 @@ export function ShopSearchBox({
 }: ShopSearchBoxProps) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
+  const [suggestions, setSuggestions] = useState<SuggestResponse | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(apiUrl(API_ROUTES.productsSuggest(term)));
+        if (!res.ok) return;
+        const json = (await res.json()) as SuggestResponse;
+        if (active) {
+          setSuggestions(json);
+          setOpen(true);
+        }
+      } catch {
+        // silent fail for typeahead
+      }
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setOpen(false);
     const params = new URLSearchParams();
     const trimmed = query.trim();
     if (trimmed) {
@@ -71,11 +114,73 @@ export function ShopSearchBox({
         id="shop-search-input"
         type="search"
         name="q"
+        autoComplete="off"
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onFocus={() => {
+          if (query.trim().length >= 2 && suggestions) setOpen(true);
+        }}
+        onBlur={() => {
+          window.setTimeout(() => setOpen(false), 180);
+        }}
+        onChange={(event) => {
+          const val = event.target.value;
+          setQuery(val);
+          if (val.trim().length < 2) {
+            setSuggestions(null);
+            setOpen(false);
+          }
+        }}
         placeholder="Search jungle, castle, boho, maternity..."
-        className="min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory pr-4 pl-11 font-body text-[15px] text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+        className="min-h-[52px] w-full rounded-[2px] border border-ink bg-ivory pr-4 pl-11 font-body text-[16px] text-ink placeholder:text-muted/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
       />
+      {open && suggestions && (suggestions.products.length > 0 || suggestions.collections.length > 0) ? (
+        <div
+          role="listbox"
+          aria-label="Search suggestions"
+          className="absolute inset-x-0 top-full z-30 mt-1 rounded-[2px] border border-ink bg-ivory shadow-lg"
+        >
+          {suggestions.collections.length > 0 ? (
+            <div className="border-b border-rule px-3 py-2">
+              <p className="font-body text-[11px] font-semibold uppercase tracking-[1.2px] text-muted">
+                Collections
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {suggestions.collections.map((c) => (
+                  <Link
+                    key={c.slug}
+                    href={ROUTES.collection(c.slug)}
+                    className="rounded-[2px] border border-rule bg-linen px-2.5 py-1 font-body text-[12.5px] text-ink hover:border-ink"
+                  >
+                    {c.name}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {suggestions.products.length > 0 ? (
+            <ul className="divide-y divide-rule">
+              {suggestions.products.map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={ROUTES.product(p.slug)}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-linen"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-body text-[14px] font-medium text-ink">
+                        {p.name}
+                      </p>
+                      <p className="font-body text-[12px] text-muted">{p.occasion}</p>
+                    </div>
+                    <span className="shrink-0 font-body text-[13px] font-medium text-ink">
+                      {formatInrFromPaise(p.starting_price_paise)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
     </form>
   );
 }
@@ -141,7 +246,7 @@ export function ShopToolbar({
             id="shop-sort-select"
             value={sort}
             onChange={(event) => handleSortChange(event.target.value)}
-            className="min-h-[44px] rounded-[2px] border border-ink bg-ivory px-3 pr-8 font-body text-[14px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+            className="min-h-[44px] rounded-[2px] border border-ink bg-ivory px-3 pr-8 font-body text-[16px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
           >
             {SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>

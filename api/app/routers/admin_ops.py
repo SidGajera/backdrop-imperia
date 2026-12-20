@@ -31,6 +31,7 @@ from app.models.catalog import Collection
 from app.models.customer import Customer
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
 from app.models.order import Coupon, Order, OrderNote, OrderRefund, Review
+from app.models.telemetry import AnalyticsEvent
 from app.models.user import AdminRecoveryCode, AdminSession, AuditLog, SiteSetting, User
 from app.routers.admin import require_permission
 from app.schemas.admin import (
@@ -1245,6 +1246,95 @@ def admin_reset_user_2fa(
         request=request,
     )
     return {"status": "2fa_reset"}
+
+
+# ---------------- Conversion Funnel (read-only) ----------------
+
+
+@router.get("/funnel")
+def admin_funnel(
+    days: int = Query(default=30, ge=1, le=90),
+    _: User = Depends(require_permission("dashboard:read")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    """Consent-aware funnel metrics: step counts, drop-off, source/device, searches."""
+    from collections import Counter
+    from datetime import timedelta
+
+    since = datetime.now(UTC) - timedelta(days=days)
+    events = list(
+        db.scalars(
+            select(AnalyticsEvent)
+            .where(AnalyticsEvent.created_at >= since, AnalyticsEvent.consent_granted.is_(True))
+            .order_by(AnalyticsEvent.id.desc())
+            .limit(20000)
+        ).all()
+    )
+
+    step_names = ("view_item", "add_to_cart", "begin_checkout", "add_payment_info", "purchase")
+    counts: Counter[str] = Counter()
+    by_source: dict[str, Counter[str]] = {}
+    by_device: dict[str, Counter[str]] = {}
+    top_searches: Counter[str] = Counter()
+    zero_searches: Counter[str] = Counter()
+    whatsapp_clicks = 0
+
+    for ev in events:
+        counts[ev.event_name] += 1
+        params = ev.payload_json or {}
+        if ev.event_name == "whatsapp_click":
+            whatsapp_clicks += 1
+        if ev.event_name == "search":
+            q_val = str(params.get("search_term") or params.get("q") or "").strip().lower()
+            if q_val:
+                top_searches[q_val] += 1
+                res_cnt = params.get("results_count")
+                if res_cnt is not None and int(res_cnt) == 0:
+                    zero_searches[q_val] += 1
+
+        src = str(params.get("utm_source") or "direct").strip().lower()[:40]
+        dev = str(params.get("device") or "unknown").strip().lower()[:20]
+        if ev.event_name in {"view_item", "purchase"}:
+            by_source.setdefault(src, Counter())[ev.event_name] += 1
+            by_device.setdefault(dev, Counter())[ev.event_name] += 1
+
+    steps = []
+    prev = 0
+    for idx, name in enumerate(step_names):
+        cnt = int(counts.get(name, 0))
+        if idx == 0 or prev == 0:
+            drop_off = 0.0
+            conv = 100.0 if idx == 0 and cnt > 0 else 0.0
+        else:
+            conv = round(min(100.0, (cnt / prev) * 100), 1)
+            drop_off = round(max(0.0, 100.0 - conv), 1)
+        steps.append(
+            {"step": name, "count": cnt, "step_conversion_pct": conv, "drop_off_pct": drop_off}
+        )
+        prev = cnt
+
+    def _conv_rows(bucket: dict[str, Counter[str]]) -> list[dict[str, Any]]:
+        out = []
+        ranked = sorted(bucket.items(), key=lambda kv: kv[1]["view_item"], reverse=True)[:10]
+        for key, ctr in ranked:
+            views = ctr["view_item"]
+            orders = ctr["purchase"]
+            rate = round((orders / views) * 100, 2) if views > 0 else 0.0
+            out.append({"key": key, "views": views, "purchases": orders, "conversion_pct": rate})
+        return out
+
+    return {
+        "days": days,
+        "total_events": len(events),
+        "whatsapp_clicks": whatsapp_clicks,
+        "steps": steps,
+        "by_source": _conv_rows(by_source),
+        "by_device": _conv_rows(by_device),
+        "top_searches": [{"query": q, "count": c} for q, c in top_searches.most_common(10)],
+        "zero_result_searches": [
+            {"query": q, "count": c} for q, c in zero_searches.most_common(10)
+        ],
+    }
 
 
 # ---------------- Audit Log (read-only) ----------------

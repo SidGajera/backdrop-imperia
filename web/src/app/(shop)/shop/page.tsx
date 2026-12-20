@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { ListViewTracker } from "@/components/marketing/list-view-tracker";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -15,10 +16,18 @@ import { Container } from "@/components/ui/container";
 import { listProducts, type ProductSort } from "@/lib/api-client";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { PRICE_OPTIONS } from "@/lib/shop-constants";
+import { buildWhatsAppUrl } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 6;
+const DESKTOP_PAGE_SIZE = 24;
+const MOBILE_PAGE_SIZE = 12;
+const POPULAR_COLLECTIONS = [
+  { label: "Newborn", href: "/collections/newborn" },
+  { label: "Birthday", href: "/collections/birthday" },
+  { label: "Maternity", href: "/collections/maternity" },
+  { label: "Festival", href: "/collections/festival" },
+] as const;
 const VALID_SORTS = new Set<ProductSort>([
   "featured",
   "newest",
@@ -110,6 +119,15 @@ export default async function ShopPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   const raw = await searchParams;
+  const ua = (await headers()).get("user-agent") ?? "";
+  const isMobile = /mobile|android|iphone/i.test(ua);
+  const rawPageSize = Number(toSingle(raw.page_size) || "0");
+  const pageSize =
+    rawPageSize === 12 || rawPageSize === 24 || rawPageSize === 48
+      ? rawPageSize
+      : isMobile
+        ? MOBILE_PAGE_SIZE
+        : DESKTOP_PAGE_SIZE;
   const q = toSingle(raw.q);
   const selectedOccasions = toList(raw.occasion);
   const selectedStyles = toList(raw.style);
@@ -119,7 +137,7 @@ export default async function ShopPage({
   const rawSort = toSingle(raw.sort) as ProductSort;
   const sort: ProductSort = VALID_SORTS.has(rawSort) ? rawSort : "featured";
   const pageNum = Number(toSingle(raw.page) || "1");
-  const page = Number.isFinite(pageNum) && pageNum >= 1 ? Math.floor(pageNum) : 1;
+  const page = Number.isFinite(pageNum) && pageNum >= 1 ? Math.min(50, Math.floor(pageNum)) : 1;
 
   const priceOption =
     PRICE_OPTIONS.find((opt) => opt.key === selectedPrice) ?? PRICE_OPTIONS[0];
@@ -138,7 +156,7 @@ export default async function ShopPage({
         max_price_paise: priceOption.max,
         sort,
         page,
-        page_size: PAGE_SIZE,
+        page_size: pageSize,
       },
       { cache: "no-store" },
     );
@@ -148,7 +166,7 @@ export default async function ShopPage({
       items: [],
       total: 0,
       page: 1,
-      page_size: PAGE_SIZE,
+      page_size: pageSize,
       total_pages: 1,
       facets: { occasions: [], styles: [], sizes: [] },
     };
@@ -306,6 +324,17 @@ export default async function ShopPage({
                   Try removing one of the filters or ask us to print a custom theme
                   in your wall size.
                 </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {POPULAR_COLLECTIONS.map((c) => (
+                    <Link
+                      key={c.href}
+                      href={c.href}
+                      className="inline-flex min-h-[40px] items-center rounded-[2px] border border-rule bg-ivory px-4 font-body text-[13px] text-ink hover:border-ink"
+                    >
+                      {c.label}
+                    </Link>
+                  ))}
+                </div>
                 <div className="mt-7 flex flex-wrap justify-center gap-3">
                   <Link
                     href="/shop"
@@ -319,10 +348,23 @@ export default async function ShopPage({
                   >
                     Ask for a custom print
                   </Link>
+                  <a
+                    href={buildWhatsAppUrl(
+                      q
+                        ? `Hello Backdrop Imperia, I searched for "${q}" and did not find a match.`
+                        : "Hello Backdrop Imperia, help me find a backdrop theme.",
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonClasses({ variant: "gold", size: "md" })}
+                  >
+                    Ask on WhatsApp
+                  </a>
                 </div>
               </div>
             ) : (
               <>
+                <h2 className="sr-only">Backdrop catalog</h2>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-3 lg:gap-y-10">
                   <ListViewTracker
                     listId={collectionSlug ?? "shop"}
@@ -333,7 +375,7 @@ export default async function ShopPage({
                     <ProductCard
                       key={product.id}
                       product={product}
-                      priority={index < 3}
+                      priority={index === 0}
                     />
                   ))}
                 </div>
@@ -341,6 +383,9 @@ export default async function ShopPage({
                 <Pagination
                   currentPage={data.page}
                   totalPages={data.total_pages}
+                  totalItems={data.total}
+                  pageSize={data.page_size}
+                  basePath="/shop"
                   baseQuery={raw}
                 />
               </>

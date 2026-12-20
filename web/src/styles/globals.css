@@ -58,6 +58,31 @@
     font-weight: 500;
   }
 
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  /* Safe-area padding helper for notched devices */
+  .safe-pb {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  @media print {
+    header,
+    footer,
+    nav,
+    aside {
+      display: none !important;
+    }
+
+    body {
+      background: #ffffff !important;
+      color: #000000 !important;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
