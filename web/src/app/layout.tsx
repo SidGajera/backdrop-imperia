@@ -9,6 +9,7 @@ import { AnalyticsProvider } from "@/components/marketing/analytics-provider";
 import { ConsentBanner } from "@/components/marketing/consent-banner";
 import { JsonLd } from "@/components/seo/json-ld";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
+import { OfflineBanner } from "@/components/ui/offline-banner";
 import {
   buildLocalBusinessJsonLd,
   buildOrganizationJsonLd,
@@ -115,6 +116,7 @@ export default async function RootLayout({
           ]}
         />
         <NavigationProgress />
+        <OfflineBanner />
         <HideOnAdmin>
           <AnnouncementBar />
           <Header />

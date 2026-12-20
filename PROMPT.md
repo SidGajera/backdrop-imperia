@@ -12,7 +12,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Backend: latest stable Python with FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2 in /api.
 - Database: MySQL 8.4 LTS or newer, InnoDB, utf8mb4. Tests run against real MySQL, not SQLite.
 - Media (images, videos) is separate from code. Real files live on the server (or S3 compatible storage later) outside the code tree. MySQL stores only RELATIVE storage keys, never full URLs and never file bytes.
-- Storage adapter with two drivers chosen by env var: "local" (folder outside the code tree, default ../media-storage) and "s3" (any S3 compatible store).
+- Storage adapter with two drivers chosen by env var: "local" (folder outside the code tree, default ./media inside the project) and "s3" (any S3 compatible store).
 
 ## 1.2 Design
 - Match design/screens/*.png EXACTLY (layout, spacing, type, color, copy structure). Tokens are in design/tokens.md.
@@ -34,7 +34,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - No secret may use a NEXT_PUBLIC_ prefix (check names containing SECRET, KEY, TOKEN, PASSWORD). Redirect and callback URLs are validated against an allowlist built from config.
 
 ## 1.5 Media rules
-- media_assets stores a relative storage_key such as images/2026/12/<public_id>/original.jpg. A single helper builds URLs: media_url(key) = MEDIA_BASE_URL + "/" + key, in the API and in the web image loader. Changing MEDIA_BASE_URL (local, live domain, CDN) updates every image without touching the database.
+- media_assets stores a relative storage_key such as products/2026-12/bn-7c--cute-teddy-kids-boho-backdrop--2026-12-20/original/cute-teddy-kids-boho-backdrop-01-original.jpg. A single helper builds URLs: media_url(key) = MEDIA_BASE_URL + "/" + key, in the API and in the web image loader. Changing MEDIA_BASE_URL (local, live domain, CDN) updates every image without touching the database.
 - Never store Shopify CDN URLs. Import by downloading files to your own storage, because Shopify links die when the Shopify plan ends.
 - EVERY stored file has its own database row with its own relative storage_key: originals, each image variant (every width and format), blur placeholders, video files, video posters, and generated documents such as invoice PDFs. No file may exist on disk without a row, and no row without a file.
 - storage_key rules: lowercase, only a-z 0-9 - _ . and /, no spaces, no "..", no leading slash, max 255 chars, validated on write. Keys never contain a domain, protocol or port.
@@ -118,13 +118,14 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ## 1.15 Media folder inside the project (separate, sharded, searchable)
 - Media lives in one top-level folder `/media` at the project root, a sibling of `/web` and `/api`. It is never inside `/web/public`, `/web/src` or `/api/app`, so code builds, deploys and git never touch it. `MEDIA_ROOT` env var points to it (default `../media`), so it can move to another disk or a bucket later without code changes.
 - Git ignores everything under `/media` except `.gitkeep` files and `README.md`. Media is backed up separately (rsync or a scheduled copy), not through git.
-- Layout (max depth 4, max 1,000 files per folder):
-  - `media/products/<shard>/<product_public_id>/` for everything belonging to a product. `<shard>` is the first 2 hex characters of `sha256(product_public_id.lower())` (256 folders max, `00`-`ff`), so no folder ever holds thousands of entries (raw ULID prefixes all start with `01...`).
-  - `media/products/<shard>/<product_public_id>/original/` the untouched source file.
-  - `media/products/<shard>/<product_public_id>/derived/` generated sizes and formats (`<slug>-<seq>-<width>w.avif`, `.webp`, `.jpg`).
-  - `media/collections/`, `media/guides/`, `media/site/` (hero, banners, brand), `media/videos/<shard>/`, `media/documents/` (PDFs, size charts).
-  - `media/import/` staging for the Shopify import and bulk uploads; `media/tmp/` for in-progress work, cleaned by a scheduled job.
-- File names are lowercase, hyphenated, and include the product slug plus a sequence number, never random hashes alone, so a human can recognise a file in a folder listing. The unique `storage_key` in MySQL is the full relative path.
+- Layout (readable names, max depth 4, max 1,000 entries per folder). Every folder name is `<code>--<name>--<yyyy-mm-dd>`, so a person can identify it at a glance:
+  - Products: `media/products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/`, for example `media/products/2026-12/bn-7c--cute-teddy-kids-boho-backdrop--2026-12-20/`. `<product_code>` is the SKU or code printed on the product (BN-7C, MT-67), lowercased; if a product has no code, use the last 8 characters of its public_id. The date is the day the product folder was created and never changes. The slug part is capped at 60 characters.
+  - Inside a product folder: `original/` (untouched source files) and `derived/` (generated sizes and formats). Nothing else.
+  - If a month folder passes 1,000 product folders, the next ones go to `<yyyy-mm>-02`, `<yyyy-mm>-03` and so on, so no folder is ever heavy to open.
+  - Collections: `media/collections/<slug>--<yyyy-mm-dd>/`. Guides: `media/guides/<slug>--<yyyy-mm-dd>/`. Site (hero, banners, brand): `media/site/<yyyy-mm>/`. Videos: `media/videos/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/`. Documents (size charts, invoices): `media/documents/<yyyy-mm>/<name>--<id>--<yyyy-mm-dd>.pdf`, where id is the order number for invoices.
+  - `media/import/` for staging bulk imports and `media/tmp/` for work in progress, cleaned by a scheduled job.
+  - There is exactly ONE media folder in the project, `/media`. No other media, storage, uploads or images folders anywhere (not in /web/public, /api, or the project root). Backups copy this one folder manually.
+- File names are lowercase, hyphenated and readable: `<slug>-<seq>-<width>w.<ext>` (for example `cute-teddy-kids-boho-backdrop-01-1280w.avif`). The unique `storage_key` in MySQL is the full relative path. Renaming a product or its slug never forces a folder move: the folder name is a label, the database row is the truth.
 - The database is the only search index. Never scan the disk to find a file. `media_assets` has indexes on `storage_key` (unique), `product_id`, `kind`, `status`, `created_at`. `scripts/media_find` queries MySQL by product slug, SKU, kind, or filename fragment and prints the path and public URL.
 - Moving or renaming a file is done only by `scripts/media_move`, which updates the database row and disk in one transaction and keeps a redirect or alias row for the old key.
 - Serving: nginx serves `/media/` directly from `MEDIA_ROOT` with long immutable cache headers, `X-Content-Type-Options: nosniff`, no directory listing, no path traversal, and only allowed extensions. Uploads are validated by content type and size, then renamed by the server; the client never chooses the path.
@@ -176,6 +177,14 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Sources: base icons from free MIT or similar licensed sets (Phosphor Duotone, Tabler, Lucide) recolored to the tokens, plus original hand built SVGs for brand specific subjects. Every icon is listed in docs/ICONS.md with name, source, license and date. No icon from an unknown or non commercial source. No copyrighted characters or brand logos as icons.
 - Delivery: one SVG sprite (or a typed React component set) generated by a script from /web/src/icons/source, optimized with SVGO, under 40 KB total gzip, no external requests, with a preview page in development at /dev/icons (removed from production).
 - Product photos, gallery and hero images stay real photographs (1.2 and 1.16). Icons never stand in for a missing product photo.
+
+## 1.21 Media database performance (keeps queries fast as media grows)
+- `storage_key` is VARCHAR(255) with an ASCII binary collation (ascii_bin) and a unique index, so the index is small and comparisons are fast. Keys are validated to a-z, 0-9, hyphen, underscore, dot and slash only. Slug parts are capped at 60 characters so keys stay under about 180 characters.
+- Lookups never use LIKE or scan: media is fetched by `product_id` (indexed foreign key) or exact `storage_key`. `product_media` has a composite index (product_id, sort_order). Products keep a denormalized `primary_media_id` so list pages (shop, related, search) get their card image without joining the whole media table.
+- Shop and listing queries select only the columns they need and only the primary image variants for the card sizes. Product pages fetch the full gallery with one query. No N+1, no per image queries.
+- The app never lists or scans folders at runtime. Nginx serves files straight from MEDIA_ROOT. Only scripts/verify_media and scripts/media_reorganize walk the disk.
+- scripts/explain_queries includes the media queries (primary image by product list, gallery by product, asset by key) and fails on full scans or over 50 ms on a seeded database of 50,000 products and 500,000 media rows.
+- Folder health: scripts/verify_media fails when any folder has more than 1,000 entries, when a name does not match the naming pattern, when a second media folder exists in the project, or when a file and its database row disagree.
 
 ---
 
@@ -500,6 +509,32 @@ D. VERIFY
 - Deliver: the audit table, a screenshot of /dev/icons, before and after screenshots of home and shop at 390 and 1360 px, and exact command output. Update README.md, docs/ICONS.md and the PROMPT.md change log in the same commit. Then wait.
 ```
 
+## Step 22: Readable media folder names and media query performance
+```
+STEP 22: READABLE MEDIA FOLDERS AND FAST MEDIA QUERIES. This replaces the hash shard layout from Step 16. Read PROMPT.md sections 1.5, 1.6, 1.15 and 1.21 first.
+Goal: folders are named with code, name and date so they are easy to identify, there is only one media folder inside the project, no folder is heavy to open, and media queries stay fast as data grows.
+
+A. AUDIT (report first)
+1. Print the current media tree (depth 3) and counts. List any media, storage, uploads or images folder outside /media. List the largest folders by entry count.
+2. Report the media tables, column types, charsets, indexes, and run EXPLAIN on the media queries (primary image by product list, gallery by product, asset by storage_key).
+
+B. NEW LAYOUT
+1. Change the path builder in api/app/core/media_paths.py to the 1.15 layout: products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/{original,derived}, collections, guides, site, videos, documents as written. Slug capped at 60, strict sanitising, collision handling, overflow folders at 1,000 entries (-02, -03). The date is fixed when the folder is first created and stored on the product so it never changes.
+2. Update the importer, the upload endpoint, the pipeline, the admin media library and verify_media to use it. Add the naming pattern and the one media folder checks to verify_media.
+3. Update scripts/media_reorganize to move the existing files from the hash shard layout (and any other old paths) to the new layout, in batches with a transaction per batch, dry run first, a before and after report, rollback support, and originals never deleted. Keep the old storage_key in a media_key_aliases table so cached or shared old URLs still resolve (nginx or API redirect, 301).
+4. Remove every other media folder from the project (for example web/public media copies, media-storage, uploads). One folder only: /media. Update MEDIA_ROOT default, .env files, .gitignore, nginx and dev server config accordingly. Do not delete anything without listing it first and moving it into media/import/ or a clearly named backup folder outside the project root that I will review.
+
+C. DATABASE PERFORMANCE (1.21)
+1. Migration (reversible): storage_key to VARCHAR(255) ascii_bin with a unique index; composite index product_media (product_id, sort_order); products.primary_media_id with foreign key and backfill; remove redundant indexes.
+2. Rewrite the list and detail queries to use primary_media_id and select only needed columns. No N+1.
+3. Extend scripts/explain_queries with the media queries and seed 50,000 products and 500,000 media rows for the test. Fail on any full scan or any query over 50 ms. Report before and after timings.
+
+D. TESTS AND VERIFY
+- Unit tests: path builder (readable names, sanitising, 60 character cap, collisions, overflow, traversal attempts), alias redirects, product rename does not move folders. Integration test: import 3 sample products and check folder names, rows and URLs. A test that generates 5,000 products and proves no folder exceeds 1,000 entries.
+- Run verify_media, explain_queries, the hardcoded URL check, lint, typecheck, tests on real MySQL, build and the site crawl.
+- Deliver: the new tree (depth 3), the migration, the reorganize dry run report, EXPLAIN output before and after, and exact command output. Update README.md (media section and tree), docs/MEDIA.md, docs/DATABASE.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -518,7 +553,8 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
-- 2026-12-20: Implemented Step 21 Crafted Icon System (29 duotone 48px SVGs using `currentColor` and `--icon-accent`, SVGO pipeline in `scripts/build_icons.mjs`, validation in `scripts/test_icons.mjs`, `2.63 KB` gzip sprite, typed `<Icon>` component, dev-only `/dev/icons`, applied across storefront and empty states, Playwright `web/tests/e2e/icons.spec.ts`, `docs/ICONS.md`).
+- 2026-12-20: Implemented Step 20 Assets and Error Handling (`docs/ASSETS.md`, `web/src/app/manifest.ts`, `scripts/check_asset_budgets.mjs` warning check in `infra/ci/ci.yml`, RFC 9457 `application/problem+json` + `X-Request-ID` + central exception handlers + media 404 short cache & rolling spike alerts in `api/app/core/errors.py`, PII-scrubbing Sentry, `web/src/lib/error-map.ts`, `OfflineBanner`, admin media quarantine panel, API/web/Playwright error tests).
+- 2026-12-20: Replaced the hash shard media layout (1.15) with readable folders named code--name--date under month folders, exactly one /media folder, added 1.21 media database performance (ascii_bin keys, primary_media_id, explain checks) and Step 22. Step 16 layout is superseded.
 - 2026-12-20: Added 1.20 crafted SVG icon system and Step 21 (duotone brand icons for categories, trust and steps, license record, never replacing product photos).
 - 2026-12-20: Added 1.19 (image quality gate, AVIF/WebP/JPEG, JPEG only for previews and feeds, asset and error standards) and Step 20. Corrected 1.5 widths in practice: sizes now follow 1.19.
 - 2026-12-20: Added 1.18 responsive and device standards and Step 19 (device and browser matrix, automatic layout checks, visual regression).

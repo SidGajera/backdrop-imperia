@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   useAdmin,
 } from "@/components/admin/admin-shell";
+import { MediaQuarantinePanel } from "@/components/admin/media-quarantine-panel";
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
@@ -266,6 +267,8 @@ export function MediaLibraryView() {
           </button>
         </div>
       ) : null}
+
+      <MediaQuarantinePanel />
 
       <ConfirmDialog
         open={deleteId !== null}

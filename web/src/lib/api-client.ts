@@ -1,5 +1,10 @@
 import { API_ROUTES } from "@/lib/api-routes";
 import { getBrowserApiBaseUrl, getServerApiInternalUrl } from "@/lib/env";
+import {
+  mapErrorCodeToMessage,
+  parseProblemDetails,
+  type FieldValidationError,
+} from "@/lib/error-map";
 import type { components, paths } from "@/types/api";
 
 export type CollectionSummary = components["schemas"]["CollectionSummary"];
@@ -37,6 +42,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly requestId: string | null = null,
+    public readonly code: string = "http_error",
+    public readonly fieldErrors: FieldValidationError[] = [],
   ) {
     super(message);
     this.name = "ApiError";
@@ -64,17 +71,31 @@ async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch {
-    throw new ApiError(0, "Store service is temporarily unavailable. Please try again.");
+    throw new ApiError(
+      0,
+      mapErrorCodeToMessage("network_error", 0),
+      null,
+      "network_error",
+    );
   }
 
   if (!response.ok) {
-    const requestId = response.headers.get("x-request-id");
-    const detail = await response.text().catch(() => response.statusText);
-    const message =
-      response.status >= 500
-        ? "Store service is temporarily unavailable. Please try again."
-        : detail || `Request failed (${response.status}).`;
-    throw new ApiError(response.status, message, requestId);
+    const headerReqId = response.headers.get("x-request-id");
+    const contentType = response.headers.get("content-type") ?? "";
+    let parsedBody: unknown = null;
+    if (contentType.includes("json")) {
+      parsedBody = await response.json().catch(() => null);
+    } else {
+      parsedBody = await response.text().catch(() => response.statusText);
+    }
+    const problem = parseProblemDetails(parsedBody, response.status, headerReqId);
+    throw new ApiError(
+      response.status,
+      problem.detail,
+      problem.request_id,
+      problem.code,
+      problem.errors ?? [],
+    );
   }
   return (await response.json()) as T;
 }

@@ -103,6 +103,13 @@ jobs:
         working-directory: web
         run: npm run build
 
+      - name: Non-media asset budget warnings
+        run: node scripts/check_asset_budgets.mjs
+
+      - name: Icon sprite validation
+        working-directory: web
+        run: npm run test:icons
+
       - name: Dependency audit (npm audit)
         working-directory: web
         run: npm audit --audit-level=high

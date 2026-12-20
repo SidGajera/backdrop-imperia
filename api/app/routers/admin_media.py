@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import REPO_ROOT, get_settings
 from app.core.database import get_db
+from app.core.errors import get_alert_summary
 from app.core.ulid import generate_ulid
 from app.core.urls import media_url
 from app.integrations.clamav import MalwareDetectedError, scan_bytes_with_clamav
@@ -124,6 +125,39 @@ def admin_list_media(
         ],
         "next_cursor": page[-1].id if has_more and page else None,
         "has_more": has_more,
+    }
+
+
+@router.get("/quarantine")
+def admin_list_quarantined_media(
+    _: User = Depends(require_permission("media:read")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    """List quarantined media assets and rolling error-rate alert counters."""
+    rows = list(
+        db.scalars(
+            select(MediaAsset)
+            .where(MediaAsset.status == "quarantined", MediaAsset.deleted_at.is_(None))
+            .order_by(MediaAsset.id.desc())
+            .limit(100)
+        ).all()
+    )
+    return {
+        "items": [
+            {
+                "id": m.id,
+                "public_id": m.public_id,
+                "storage_key": m.storage_key or m.object_key,
+                "kind": m.kind,
+                "mime": m.mime or m.mime_type,
+                "alt_text": m.alt_text,
+                "status": m.status,
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in rows
+        ],
+        "total": len(rows),
+        "alerts": get_alert_summary(),
     }
 
 

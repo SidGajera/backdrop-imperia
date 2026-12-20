@@ -91,18 +91,21 @@ async function assertHealthyPage(page: Page, route: string): Promise<string[]> {
     const brokenImages = imgChecks.filter((i) => i.visible && (!i.complete || i.naturalWidth === 0));
     expect(brokenImages, `Broken visible images on ${route}: ${JSON.stringify(brokenImages)}`).toEqual([]);
 
-    // Header and footer logos must exist and load with naturalWidth > 0
-    const headerLogoOk = await page.evaluate(() => {
-      const img = document.querySelector("header img") as HTMLImageElement | null;
-      return Boolean(img && img.complete && img.naturalWidth > 0);
-    });
-    expect(headerLogoOk, `Header logo missing or broken on ${route}`).toBe(true);
+    // Storefront header and footer logos must exist and load with naturalWidth > 0.
+    // /admin uses its own isolated layout without storefront chrome.
+    if (!route.startsWith("/admin")) {
+      const headerLogoOk = await page.evaluate(() => {
+        const img = document.querySelector("header img") as HTMLImageElement | null;
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      });
+      expect(headerLogoOk, `Header logo missing or broken on ${route}`).toBe(true);
 
-    const footerLogoOk = await page.evaluate(() => {
-      const img = document.querySelector("footer img") as HTMLImageElement | null;
-      return Boolean(img && img.complete && img.naturalWidth > 0);
-    });
-    expect(footerLogoOk, `Footer logo missing or broken on ${route}`).toBe(true);
+      const footerLogoOk = await page.evaluate(() => {
+        const img = document.querySelector("footer img") as HTMLImageElement | null;
+        return Boolean(img && img.complete && img.naturalWidth > 0);
+      });
+      expect(footerLogoOk, `Footer logo missing or broken on ${route}`).toBe(true);
+    }
 
     expect(hydrationWarnings, `Hydration warnings on ${route}: ${hydrationWarnings.join(" | ")}`).toEqual([]);
     expect(consoleErrors, `Console errors on ${route}: ${consoleErrors.join(" | ")}`).toEqual([]);
@@ -169,7 +172,7 @@ test.describe("Site crawl, logos, images, and link integrity", () => {
 
       for (const href of productHrefs) {
         await assertHealthyPage(page, href);
-        await expect(page.getByRole("button", { name: /Add to bag|Currently unavailable/i })).toBeVisible();
+        await expect(page.getByRole("button", { name: /Add to bag|Currently unavailable/i }).first()).toBeVisible();
       }
 
       // Check all discovered internal links return < 400 (no 404 or 5xx)
