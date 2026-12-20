@@ -1,0 +1,20 @@
+# Backdrop Imperia
+
+> Washable, wrinkle resistant photography backdrops printed to order in Surat, Gujarat, India.
+
+Key facts:
+- 15+ years in the backdrop business, 50,000+ deliveries, 2,500+ studios supplied
+- Standard sizes: 5 x 7 ft, 6 x 8 ft, 8 x 8 ft, 8 x 10 ft, plus custom sizes on request
+- Studio sets: 3, 6, or 12 coordinated themes
+- Themes: Newborn, Birthday, Maternity, Festival, Studio
+
+Important pages:
+- Home: /
+- Catalog: /shop
+- Collections: /collections/newborn, /collections/birthday, /collections/maternity, /collections/festival, /collections/studio
+- Studio sets: /studios
+- Custom size enquiry: /custom
+- Buyer guides: /guides (RSS feed: /guides/feed.xml)
+- FAQ: /faq
+- Policies: /policies
+- Contact: /contact

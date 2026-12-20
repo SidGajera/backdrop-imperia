@@ -1,0 +1,31 @@
+[Unit]
+Description=Backdrop Imperia FastAPI backend (gunicorn + uvicorn workers)
+After=network.target mysql.service
+Requires=mysql.service
+
+[Service]
+Type=simple
+User=backdrop
+Group=backdrop
+WorkingDirectory=/srv/backdrop-imperia/api
+EnvironmentFile=/srv/backdrop-imperia/.env
+# Note: in-memory rate limiting and caching are per-process.
+# Keep --workers 1 until Redis is added, or note each worker tracks its own counters/cache.
+ExecStart=/srv/backdrop-imperia/api/.venv/bin/gunicorn app.main:app \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --workers 2 \
+    --bind 127.0.0.1:8000 \
+    --timeout 60 \
+    --graceful-timeout 30 \
+    --access-logfile - \
+    --error-logfile -
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

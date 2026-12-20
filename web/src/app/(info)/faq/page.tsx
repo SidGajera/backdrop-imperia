@@ -1,0 +1,162 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { buttonClasses } from "@/components/ui/button";
+import { Container } from "@/components/ui/container";
+import { Eyebrow } from "@/components/ui/eyebrow";
+import { siteConfig } from "@/lib/site-config";
+
+export const metadata: Metadata = {
+  title: "Frequently Asked Questions",
+  description:
+    "Answers about ordering, sizes, washable fabric care, delivery times across India and returns.",
+  alternates: { canonical: "/faq" },
+};
+
+const FAQ_GROUPS = [
+  {
+    heading: "Ordering",
+    items: [
+      {
+        q: "How do I place an order?",
+        a: "Add your backdrop and size to the bag and check out online, or choose Confirm on WhatsApp if you prefer to verify size and delivery date with us first.",
+      },
+      {
+        q: "Can I order a custom design?",
+        a: "Yes. Share your wall size, shoot date and reference design on our Custom size page and we confirm pricing before production begins.",
+      },
+    ],
+  },
+  {
+    heading: "Sizes and printing",
+    items: [
+      {
+        q: "Which sizes do you print?",
+        a: "Standard sizes are 5 x 7 ft, 6 x 8 ft, 8 x 8 ft and 8 x 10 ft. Custom wall and floor sizes are printed on request.",
+      },
+      {
+        q: "What is the fabric?",
+        a: `Matte, washable, wrinkle resistant fabric designed for zero studio glare. ${siteConfig.business.gsmAndPrintType}`,
+      },
+    ],
+  },
+  {
+    heading: "Care",
+    items: [
+      {
+        q: "How do I wash a backdrop?",
+        a: `Every backdrop is washable. ${siteConfig.business.washSteps}`,
+      },
+      {
+        q: "How do I remove creases?",
+        a: "Hang the backdrop flat before your shoot or use gentle low steam from the reverse side.",
+      },
+    ],
+  },
+  {
+    heading: "Delivery",
+    items: [
+      {
+        q: "How long does delivery take?",
+        a: `Printed to order in Surat (usually ${siteConfig.business.productionTime}). City delivery timelines: ${siteConfig.business.deliveryDaysByCity}`,
+      },
+      {
+        q: "Do you deliver across India?",
+        a: "Yes, we ship to studios and families across India with tracking shared on WhatsApp.",
+      },
+    ],
+  },
+  {
+    heading: "Returns",
+    items: [
+      {
+        q: "What if the print is wrong or damaged?",
+        a: siteConfig.policies.replacementPolicy,
+      },
+      {
+        q: "Can I cancel an order?",
+        a: siteConfig.policies.madeToOrderTerms,
+      },
+    ],
+  },
+] as const;
+
+export default function FaqPage() {
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQ_GROUPS.flatMap((group) =>
+      group.items.map((item) => ({
+        "@type": "Question",
+        name: item.q,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.a,
+        },
+      })),
+    ),
+  };
+
+  return (
+    <section className="py-12 lg:py-20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
+      <Container>
+        <Eyebrow>Help</Eyebrow>
+        <h1 className="mt-4 font-display text-[50px] font-medium leading-[0.98] tracking-[-0.025em] text-ink sm:text-[66px]">
+          Questions, answered.
+        </h1>
+
+        <div className="mt-12 divide-y divide-ink border-t border-ink">
+          {FAQ_GROUPS.map((group) => (
+            <div
+              key={group.heading}
+              className="grid grid-cols-1 gap-6 py-10 lg:grid-cols-12"
+            >
+              <div className="lg:col-span-4">
+                <h2 className="font-display text-[32px] font-medium leading-tight text-ink">
+                  {group.heading}
+                </h2>
+              </div>
+              <div className="divide-y divide-rule lg:col-span-8">
+                {group.items.map((item) => (
+                  <details key={item.q} className="group py-1">
+                    <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 font-display text-[24px] font-medium text-ink transition-colors hover:text-gold-text [&::-webkit-details-marker]:hidden">
+                      <span>{item.q}</span>
+                      <Plus
+                        className="h-5 w-5 shrink-0 text-gold-text transition-transform duration-150 group-open:rotate-45"
+                        strokeWidth={1.6}
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <p className="pb-5 font-body text-[15px] leading-[1.65] text-muted">
+                      {item.a}
+                    </p>
+                  </details>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-12 flex flex-col gap-6 rounded-[2px] bg-linen p-8 lg:flex-row lg:items-center lg:justify-between lg:p-12">
+          <h2 className="font-display text-[36px] font-medium leading-[1.05] text-ink">
+            Still unsure? Ask us directly.
+          </h2>
+          <Link
+            href="/contact"
+            className={buttonClasses({
+              variant: "primary",
+              size: "md",
+              className: "shrink-0",
+            })}
+          >
+            Contact us
+          </Link>
+        </div>
+      </Container>
+    </section>
+  );
+}

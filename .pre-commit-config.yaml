@@ -1,0 +1,13 @@
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: backdrop-secret-scan
+        name: Backdrop Imperia Secret Scan
+        entry: python scripts/secret_scan.py
+        language: system
+        pass_filenames: false

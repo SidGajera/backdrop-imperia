@@ -1,0 +1,43 @@
+"""Owner notification helpers: SMTP email plus prefilled WhatsApp link."""
+
+import logging
+import smtplib
+from email.message import EmailMessage
+from urllib.parse import quote
+
+from app.core.config import Settings
+
+logger = logging.getLogger(__name__)
+
+
+def build_owner_whatsapp_link(settings: Settings, message: str) -> str:
+    digits = "".join(ch for ch in settings.owner_whatsapp_number if ch.isdigit())
+    base = f"https://wa.me/{digits}" if digits else "https://wa.me/"
+    return f"{base}?text={quote(message)}"
+
+
+def send_owner_email(settings: Settings, subject: str, body: str) -> str:
+    """Send email via SMTP when configured; log cleanly in dev/test when unset."""
+    host = settings.smtp_host.strip()
+    recipient = settings.owner_email.strip()
+    if not host or not recipient:
+        logger.info("Owner notification email (dev log only): %s", subject)
+        return "logged_dev"
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    default_from = f"no-reply@{settings.seller_legal_name.lower().replace(' ', '')}.com"
+    msg["From"] = settings.smtp_user.strip() or default_from
+    msg["To"] = recipient
+    msg.set_content(body)
+
+    try:
+        with smtplib.SMTP(host, settings.smtp_port, timeout=10) as smtp:
+            smtp.starttls()
+            if settings.smtp_user.strip() and settings.smtp_password:
+                smtp.login(settings.smtp_user.strip(), settings.smtp_password)
+            smtp.send_message(msg)
+        return "sent"
+    except Exception:
+        logger.exception("Failed to send owner notification email: %s", subject)
+        return "failed"

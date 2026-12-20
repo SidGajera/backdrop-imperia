@@ -1,0 +1,596 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, Plus } from "lucide-react";
+import { ProductCard } from "@/components/shop/product-card";
+import { buttonClasses } from "@/components/ui/button";
+import { Container } from "@/components/ui/container";
+import { Eyebrow } from "@/components/ui/eyebrow";
+import { MediaImage } from "@/components/ui/media-image";
+import {
+  formatInrFromPaise,
+  listProducts,
+  type ProductListItem,
+} from "@/lib/api-client";
+import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: `${siteConfig.brand.name} | Washable Photography Backdrops, Printed in Surat`,
+  },
+  description: siteConfig.brand.description,
+  alternates: { canonical: "/", languages: { "en-IN": "/" } },
+};
+
+const HERO_PILLS = [
+  { label: "Newborn Boho", href: "/product/newborn-boho", active: true },
+  { label: "Rainbow Birthday", href: "/product/rainbow-birthday", active: false },
+  { label: "Jungle Safari", href: "/product/jungle-safari", active: false },
+  { label: "Maternity Taupe", href: "/product/maternity-taupe", active: false },
+] as const;
+
+const MOMENT_CARDS = [
+  {
+    slug: "newborn",
+    title: "Newborn",
+    subtitle: "Soft boho, arches, texture",
+    href: "/collections/newborn",
+  },
+  {
+    slug: "birthday",
+    title: "Birthday",
+    subtitle: "Rainbow, castle, jungle, balloons",
+    href: "/collections/birthday",
+  },
+  {
+    slug: "maternity",
+    title: "Maternity",
+    subtitle: "Quiet, elegant, timeless",
+    href: "/collections/maternity",
+  },
+  {
+    slug: "festival",
+    title: "Festival",
+    subtitle: "Traditional and festive sets",
+    href: "/collections/festival",
+  },
+] as const;
+
+const TICKER_ITEMS = [
+  "Washable",
+  "Wrinkle resistant",
+  "Matte, no glare",
+  "Any size you need",
+  "Printed in Surat",
+] as const;
+
+const HOME_FAQS = [
+  {
+    question: "Can you print to my wall size?",
+    answer:
+      "Yes. Alongside 5 x 7, 6 x 8, 8 x 8 and 8 x 10 ft, we print custom wall and floor sizes on request. Share your measurements on the custom size page and we confirm price and delivery before you pay.",
+  },
+  {
+    question: "Can I wash it?",
+    answer: `Yes. Every backdrop is printed on washable, wrinkle resistant fabric. ${siteConfig.business.washSteps}`,
+  },
+  {
+    question: "How fast can you deliver?",
+    answer: `Every backdrop is printed to order in Surat. Delivery timelines: ${siteConfig.business.deliveryDaysByCity}`,
+  },
+  {
+    question: "Do studios get a better rate?",
+    answer: `Yes. Pick 3, 6 or 12 themes in our studio sets for bundle pricing matched to your floor sizes. ${siteConfig.business.bundleTerms}`,
+  },
+] as const;
+
+async function fetchBestsellers(): Promise<ProductListItem[]> {
+  try {
+    const res = await listProducts(
+      { sort: "featured", page: 1, page_size: 8 },
+      { next: { revalidate: 60 } },
+    );
+    return res.items;
+  } catch {
+    return [];
+  }
+}
+
+export default async function HomePage() {
+  const bestsellers = await fetchBestsellers();
+  const heroProduct = bestsellers.find((p) => p.slug === "newborn-boho") ?? bestsellers[0];
+  const heroMedia = heroProduct?.primary_media ?? null;
+  const startingPrice = formatInrFromPaise(siteConfig.brand.startingPriceInr * 100);
+  const whatsappUrl = buildWhatsAppUrl(
+    "Hello Backdrop Imperia, I would like to ask about a backdrop.",
+  );
+
+  return (
+    <div className="pb-20 lg:pb-0">
+      {/* 1. Hero */}
+      <section className="py-10 lg:py-14">
+        <Container className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          <div className="lg:col-span-6">
+            <div className="flex items-center gap-3">
+              <span className="hidden h-px w-8 bg-gold-text lg:block" aria-hidden="true" />
+              <Eyebrow>Photography backdrops, printed to order</Eyebrow>
+            </div>
+
+            <h1 className="mt-5 font-display text-[46px] font-medium leading-[0.95] tracking-[-0.025em] text-ink sm:text-[66px] lg:text-[82px]">
+              Where every first photo{" "}
+              <em className="font-normal italic text-gold-text">begins.</em>
+            </h1>
+
+            <p className="mt-6 max-w-[440px] font-body text-[16px] leading-[1.65] text-muted sm:text-[17px]">
+              {siteConfig.brand.shortDescription} Hang it, shoot it, wash it,
+              shoot again.
+            </p>
+
+            <div className="mt-8 hidden flex-wrap gap-3 lg:flex">
+              <Link
+                href="/shop"
+                className={buttonClasses({ variant: "primary", size: "md" })}
+              >
+                Shop backdrops from {startingPrice}
+              </Link>
+              <Link
+                href="/custom"
+                className={buttonClasses({ variant: "outline", size: "md" })}
+              >
+                Send us your wall size
+              </Link>
+            </div>
+
+            <div className="mt-10 hidden items-center gap-10 lg:flex">
+              <div>
+                <p className="font-display text-[30px] font-medium leading-none text-ink">
+                  {siteConfig.brand.yearsInBusiness} years
+                </p>
+                <p className="mt-1 font-body text-[13px] text-muted">
+                  printing backdrops
+                </p>
+              </div>
+              <div>
+                <p className="font-display text-[30px] font-medium leading-none text-ink">
+                  {siteConfig.brand.deliveriesMade}
+                </p>
+                <p className="mt-1 font-body text-[13px] text-muted">
+                  deliveries made
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <div className="relative">
+              <Link
+                href={`/product/${heroProduct?.slug ?? "newborn-boho"}`}
+                className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text"
+              >
+                {heroMedia ? (
+                  <MediaImage
+                    objectKey={heroMedia.object_key}
+                    alt={heroMedia.alt_text}
+                    fill
+                    priority
+                    blurDataURL={heroMedia.blur_data_url ?? undefined}
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    className="object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-placeholder p-6 text-center">
+                    <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
+                      Hero photo loads from media service
+                    </span>
+                  </div>
+                )}
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 via-ink/35 to-transparent p-5 pt-16 sm:p-6">
+                  <div className="flex items-end justify-between gap-4">
+                    <p className="font-display text-[30px] font-medium leading-none text-ivory sm:text-[34px]">
+                      {heroProduct?.name ?? "Newborn Boho"}
+                    </p>
+                    <span className="hidden items-center gap-1 font-body text-[13px] text-ivory/90 underline underline-offset-4 sm:inline-flex">
+                      View this backdrop
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
+                    </span>
+                  </div>
+                </div>
+              </Link>
+
+              <div className="absolute top-6 -left-3 hidden rounded-[2px] border border-rule bg-ivory px-5 py-4 shadow-sm lg:block">
+                <p className="font-display text-[30px] font-medium leading-none text-ink">
+                  {startingPrice}
+                </p>
+                <p className="mt-1 font-body text-[12px] text-muted">
+                  Starting price per backdrop
+                </p>
+              </div>
+            </div>
+
+            {/* Desktop hero pills */}
+            <div className="mt-4 hidden flex-wrap gap-2 lg:flex">
+              {HERO_PILLS.map((pill) => (
+                <Link
+                  key={pill.href}
+                  href={pill.href}
+                  className={
+                    pill.active
+                      ? "inline-flex min-h-[36px] items-center rounded-full border border-ink bg-ink px-4 font-body text-[12.5px] font-medium text-ivory transition-colors hover:bg-ink-hover"
+                      : "inline-flex min-h-[36px] items-center rounded-full border border-rule bg-ivory px-4 font-body text-[12.5px] text-ink transition-colors hover:border-ink"
+                  }
+                >
+                  {pill.label}
+                </Link>
+              ))}
+            </div>
+
+            {/* Mobile stat tiles */}
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:hidden">
+              <div className="rounded-[2px] bg-linen px-4 py-4">
+                <p className="font-display text-[26px] font-medium leading-none text-ink">
+                  {siteConfig.brand.yearsInBusiness} years
+                </p>
+                <p className="mt-1 font-body text-[12.5px] text-muted">
+                  in the business
+                </p>
+              </div>
+              <div className="rounded-[2px] bg-linen px-4 py-4">
+                <p className="font-display text-[26px] font-medium leading-none text-ink">
+                  {siteConfig.brand.deliveriesMade}
+                </p>
+                <p className="mt-1 font-body text-[12.5px] text-muted">
+                  deliveries made
+                </p>
+              </div>
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      {/* 2. Dark trust strip (desktop) */}
+      <section className="hidden bg-ink py-11 text-ivory lg:block">
+        <Container className="grid grid-cols-3 gap-8 text-center">
+          <div>
+            <p className="font-display text-[44px] font-medium leading-none text-ivory">
+              {siteConfig.brand.yearsInBusiness}
+            </p>
+            <p className="mt-2 font-body text-[13.5px] text-ivory/80">
+              years in the backdrop business
+            </p>
+          </div>
+          <div>
+            <p className="font-display text-[44px] font-medium leading-none text-ivory">
+              {siteConfig.brand.deliveriesMade}
+            </p>
+            <p className="mt-2 font-body text-[13.5px] text-ivory/80">
+              deliveries to studios and families
+            </p>
+          </div>
+          <div>
+            <p className="font-display text-[44px] font-medium leading-none text-ivory">
+              {siteConfig.brand.studiosSupplied}
+            </p>
+            <p className="mt-2 font-body text-[13.5px] text-ivory/80">
+              studios we supply
+            </p>
+          </div>
+        </Container>
+      </section>
+
+      {/* 3. Feature strip (desktop) */}
+      <section className="hidden border-b border-rule bg-linen py-4 lg:block">
+        <Container className="flex flex-wrap items-center justify-between gap-4 font-display text-[20px] italic text-ink">
+          {TICKER_ITEMS.map((item, idx) => (
+            <span key={item} className="inline-flex items-center gap-6">
+              {idx > 0 ? (
+                <span className="h-1.5 w-1.5 rotate-45 bg-gold-text" aria-hidden="true" />
+              ) : null}
+              <span>{item}</span>
+            </span>
+          ))}
+        </Container>
+      </section>
+
+      {/* 4. Shop by the moment */}
+      <section className="py-12 lg:py-20">
+        <Container>
+          <div className="flex items-end justify-between gap-4">
+            <h2 className="font-display text-[36px] font-medium leading-[1.05] tracking-[-0.02em] text-ink sm:text-[46px]">
+              Shop by the moment
+            </h2>
+            <Link
+              href="/shop"
+              className="hidden min-h-[44px] items-center font-body text-[14px] text-ink underline underline-offset-4 transition-colors hover:text-gold-text lg:inline-flex"
+            >
+              See every backdrop
+            </Link>
+          </div>
+
+          <div className="mt-7 grid grid-cols-2 gap-4 lg:mt-9 lg:grid-cols-4 lg:gap-5">
+            {MOMENT_CARDS.map((card, index) => (
+              <Link
+                key={card.slug}
+                href={card.href}
+                className={`group relative block aspect-[3/4] overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text ${
+                  index === 0 || index === 3 ? "block" : "block"
+                }`}
+              >
+                <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/25 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                  <p className="font-display text-[26px] font-medium leading-none text-ivory sm:text-[30px]">
+                    {card.title}
+                  </p>
+                  <p className="mt-1.5 hidden font-body text-[12.5px] text-ivory/85 sm:block">
+                    {card.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      {/* 5. The bestsellers */}
+      <section className="border-t border-rule py-12 lg:py-20">
+        <Container>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <Eyebrow className="hidden lg:block">Most ordered</Eyebrow>
+              <h2 className="font-display text-[36px] font-medium leading-[1.05] tracking-[-0.02em] text-ink sm:text-[46px] lg:mt-3">
+                <span className="lg:hidden">Bestsellers</span>
+                <span className="hidden lg:inline">The bestsellers</span>
+              </h2>
+            </div>
+            <p className="hidden max-w-[360px] font-body text-[14.5px] leading-[1.6] text-muted lg:block">
+              One backdrop, used again for every festival, birthday and milestone.
+              That is why parents and studios re-order.
+            </p>
+          </div>
+
+          {bestsellers.length > 0 ? (
+            <div className="mt-7 grid grid-cols-2 gap-x-4 gap-y-8 lg:mt-9 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-10">
+              {bestsellers.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-8 rounded-[2px] border border-rule bg-linen p-8 text-center">
+              <p className="font-body text-[15px] text-muted">
+                Products load from the catalog API. Start the API server to view live bestsellers.
+              </p>
+            </div>
+          )}
+
+          {/* Mobile urgent shoot callout */}
+          <div className="mt-10 rounded-[2px] bg-ink p-6 text-ivory lg:hidden">
+            <h2 className="font-display text-[32px] font-medium leading-[1.08] text-ivory">
+              Shooting this week?
+            </h2>
+            <p className="mt-2 font-body text-[14.5px] leading-[1.6] text-ivory/85">
+              Send your wall size and date. A person replies on WhatsApp within{" "}
+              {siteConfig.contact.replyTime}.
+            </p>
+          </div>
+        </Container>
+      </section>
+
+      {/* 6. Why it feels different */}
+      <section className="hidden border-y border-rule bg-linen lg:block">
+        <div className="mx-auto grid max-w-[1360px] grid-cols-12 items-stretch">
+          <div className="col-span-6 flex min-h-[520px] items-center justify-center bg-placeholder p-8 text-center">
+            <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
+              Workshop fabric photo loads from media service
+            </span>
+          </div>
+          <div className="col-span-6 flex flex-col justify-center px-14 py-16">
+            <Eyebrow>Why it feels different</Eyebrow>
+            <h2 className="mt-4 font-display text-[46px] font-medium leading-[1.05] tracking-[-0.02em] text-ink">
+              A backdrop should disappear, so the baby becomes the picture.
+            </h2>
+
+            <ol className="mt-8 space-y-6">
+              <li className="flex gap-5">
+                <span className="font-display text-[22px] font-medium leading-none text-gold-text">
+                  01
+                </span>
+                <div>
+                  <h3 className="font-body text-[15px] font-semibold text-ink">
+                    Matte, never shiny
+                  </h3>
+                  <p className="mt-1 font-body text-[14.5px] text-muted">
+                    No glare under studio lights. {siteConfig.business.fabricAndPrintShort}
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-5">
+                <span className="font-display text-[22px] font-medium leading-none text-gold-text">
+                  02
+                </span>
+                <div>
+                  <h3 className="font-body text-[15px] font-semibold text-ink">
+                    Washes clean
+                  </h3>
+                  <p className="mt-1 font-body text-[14.5px] text-muted">
+                    Milk, cake and accidents happen. Wash it and shoot again.
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-5">
+                <span className="font-display text-[22px] font-medium leading-none text-gold-text">
+                  03
+                </span>
+                <div>
+                  <h3 className="font-body text-[15px] font-semibold text-ink">
+                    Printed to your wall
+                  </h3>
+                  <p className="mt-1 font-body text-[14.5px] text-muted">
+                    Tell us the size. Price and date are confirmed before you pay.
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <div className="mt-9">
+              <Link
+                href="/custom"
+                className={buttonClasses({ variant: "primary", size: "md" })}
+              >
+                Get a custom size
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Photographers and studios */}
+      <section className="hidden bg-ink py-16 text-ivory lg:block lg:py-20">
+        <Container className="grid grid-cols-12 items-center gap-12">
+          <div className="col-span-5">
+            <Eyebrow tone="dark">Photographers and studios</Eyebrow>
+            <h2 className="mt-4 font-display text-[48px] font-medium leading-[1.03] tracking-[-0.02em] text-ivory">
+              Refresh the whole studio in one order.
+            </h2>
+            <p className="mt-5 font-body text-[15.5px] leading-[1.65] text-ivory/80">
+              New sets bring new bookings. Pick 3, 6 or 12 themes and we match
+              the sizes to your floor, so no client sees the same corner twice.
+            </p>
+            <div className="mt-8">
+              <Link
+                href="/studios"
+                className={buttonClasses({ variant: "gold", size: "md" })}
+              >
+                See studio sets
+              </Link>
+            </div>
+          </div>
+          <div className="col-span-7">
+            <div className="flex aspect-[16/10] w-full items-center justify-center rounded-[2px] border border-dark-rule bg-placeholder p-6 text-center">
+              <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
+                Studio set photo loads from media service
+              </span>
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      {/* 8. Reviews band (verified DB only, zero fake stars) */}
+      <section className="hidden py-16 lg:block lg:py-20">
+        <Container>
+          <h2 className="text-center font-display text-[44px] font-medium leading-[1.06] tracking-[-0.02em] text-ink">
+            Heard from people who shoot with them
+          </h2>
+          <div className="mt-10 grid grid-cols-3 gap-6">
+            {[1, 2, 3].map((slot) => (
+              <div
+                key={slot}
+                className="rounded-[2px] border border-rule/80 bg-linen p-7"
+              >
+                <p className="font-body text-[11.5px] font-medium uppercase tracking-[1.4px] text-gold-text">
+                  Verified buyers only
+                </p>
+                <p className="mt-4 font-display text-[22px] font-normal leading-[1.35] text-ink">
+                  Verified customer reviews appear here once delivered orders are reviewed.
+                </p>
+                <p className="mt-5 font-body text-[13px] text-muted">
+                  From delivered Backdrop Imperia orders
+                </p>
+              </div>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      {/* 9. Guarantee & FAQ preview */}
+      <section className="hidden border-t border-rule py-16 lg:block lg:py-20">
+        <Container className="grid grid-cols-12 gap-12">
+          <div className="col-span-5">
+            <h2 className="font-display text-[44px] font-medium leading-[1.05] tracking-[-0.02em] text-ink">
+              If it is not right, we fix it.
+            </h2>
+            <p className="mt-4 font-body text-[14.5px] leading-[1.65] text-muted">
+              {siteConfig.policies.shortReturnPolicy}
+            </p>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex min-h-[44px] items-center font-body text-[14px] font-medium text-ink underline underline-offset-4 transition-colors hover:text-gold-text"
+            >
+              Ask us anything on WhatsApp
+            </a>
+          </div>
+
+          <div className="col-span-7 divide-y divide-rule border-y border-rule">
+            {HOME_FAQS.map((faq) => (
+              <details key={faq.question} className="group py-1">
+                <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 font-display text-[24px] font-medium text-ink transition-colors hover:text-gold-text [&::-webkit-details-marker]:hidden">
+                  <span>{faq.question}</span>
+                  <Plus
+                    className="h-5 w-5 shrink-0 text-gold-text transition-transform duration-150 group-open:rotate-45"
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                  />
+                </summary>
+                <p className="pb-5 font-body text-[14.5px] leading-[1.65] text-muted">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </Container>
+      </section>
+
+      {/* 10. Closing dark banner */}
+      <section className="hidden bg-ink py-20 text-center text-ivory lg:block">
+        <Container className="max-w-[780px]">
+          <h2 className="font-display text-[52px] font-medium leading-[1.04] tracking-[-0.02em] text-ivory">
+            Your next shoot is only as good as the wall behind it.
+          </h2>
+          <p className="mt-4 font-body text-[16px] text-ivory/80">
+            Choose today so it is ready before the big day.
+          </p>
+          <div className="mt-8">
+            <Link
+              href="/shop"
+              className={buttonClasses({ variant: "gold", size: "md" })}
+            >
+              Choose my backdrop
+            </Link>
+          </div>
+        </Container>
+      </section>
+
+      {/* Mobile sticky bottom CTA bar matching Homepage mobile.png */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-ivory p-3 lg:hidden">
+        <div className="grid grid-cols-2 gap-2.5">
+          <Link
+            href="/shop"
+            className={buttonClasses({
+              variant: "primary",
+              size: "compact",
+              fullWidth: true,
+              className: "px-3 text-[13.5px]",
+            })}
+          >
+            Shop from {startingPrice}
+          </Link>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClasses({
+              variant: "outline",
+              size: "compact",
+              fullWidth: true,
+              className: "px-3 text-[13.5px]",
+            })}
+          >
+            WhatsApp us
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

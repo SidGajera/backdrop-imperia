@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Brand palette from design/tokens.md */
+  --color-ink: #12241D;
+  --color-ink-hover: #1C352B;
+  --color-ivory: #F5EFE4;
+  --color-linen: #E8DFCD;
+  --color-gold: #B08A4A;
+  --color-gold-text: #735620;
+  --color-muted: #46564D;
+  --color-rule: #CFC6B2;
+  --color-gold-light: #E6D3A8;
+  --color-dark-rule: #2F4A3E;
+  --color-brand-gold: #BD8E26;
+  --color-wordmark: #0F0E0C;
+  --color-error: #8F2D23;
+  --color-placeholder: #D8D5CF;
+
+  /* Typography */
+  --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-body: var(--font-hanken), "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-hanken), "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+
+  /* Layout & spacing tokens from design/tokens.md */
+  --spacing-page: 1360px;
+  --spacing-gutter: 56px;
+  --spacing-section-sm: 56px;
+  --spacing-section-lg: 80px;
+
+  /* Radius */
+  --radius-control: 2px;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-ivory);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 500;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

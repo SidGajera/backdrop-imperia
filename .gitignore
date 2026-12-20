@@ -1,0 +1,26 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+.coverage
+*.egg-info/
+*.tsbuildinfo
+.lighthouseci/
+playwright-report/
+test-results/
+.DS_Store
+# media files never go in git
+media/originals/*
+media/derived/*
+!media/originals/.gitkeep
+!media/derived/.gitkeep
+!media/derived/images/.gitkeep
+!media/derived/video/.gitkeep

@@ -1,0 +1,94 @@
+{
+  "asset_id": "c85b230cc3535e75",
+  "asset_type": "image",
+  "source_filename": "pipeline-test.jpg",
+  "source_mime": "image/jpeg",
+  "source_bytes": 42767,
+  "exif_gps_detected_and_stripped": true,
+  "width": 2000,
+  "height": 1333,
+  "duration_seconds": null,
+  "object_key": "media/images/2026/12/c85b230cc3535e75/1280.webp",
+  "alt_text": "Pipeline test photography backdrop",
+  "blur_data_url": "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAACwAgCdASoUAA0APsFOoEqnpCMhsAgA8BgJZQAAeyAA/u89b9B8XLYqGbAAAA==",
+  "blur": {
+    "key": "media/images/2026/12/c85b230cc3535e75/blur.webp",
+    "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/blur.webp",
+    "width": 20
+  },
+  "variants": {
+    "320": {
+      "width": 320,
+      "height": 213,
+      "webp": {
+        "key": "media/images/2026/12/c85b230cc3535e75/320.webp",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/320.webp",
+        "bytes": 200
+      },
+      "avif": {
+        "key": "media/images/2026/12/c85b230cc3535e75/320.avif",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/320.avif",
+        "bytes": 342
+      }
+    },
+    "640": {
+      "width": 640,
+      "height": 427,
+      "webp": {
+        "key": "media/images/2026/12/c85b230cc3535e75/640.webp",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/640.webp",
+        "bytes": 564
+      },
+      "avif": {
+        "key": "media/images/2026/12/c85b230cc3535e75/640.avif",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/640.avif",
+        "bytes": 422
+      }
+    },
+    "960": {
+      "width": 960,
+      "height": 640,
+      "webp": {
+        "key": "media/images/2026/12/c85b230cc3535e75/960.webp",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/960.webp",
+        "bytes": 1164
+      },
+      "avif": {
+        "key": "media/images/2026/12/c85b230cc3535e75/960.avif",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/960.avif",
+        "bytes": 430
+      }
+    },
+    "1280": {
+      "width": 1280,
+      "height": 853,
+      "webp": {
+        "key": "media/images/2026/12/c85b230cc3535e75/1280.webp",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/1280.webp",
+        "bytes": 2038
+      },
+      "avif": {
+        "key": "media/images/2026/12/c85b230cc3535e75/1280.avif",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/1280.avif",
+        "bytes": 546
+      }
+    },
+    "1920": {
+      "width": 1920,
+      "height": 1280,
+      "webp": {
+        "key": "media/images/2026/12/c85b230cc3535e75/1920.webp",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/1920.webp",
+        "bytes": 4442
+      },
+      "avif": {
+        "key": "media/images/2026/12/c85b230cc3535e75/1920.avif",
+        "url": "http://localhost:8000/api/v1/media/files/media/images/2026/12/c85b230cc3535e75/1920.avif",
+        "bytes": 800
+      }
+    }
+  },
+  "storage_driver": "local",
+  "processed_at": "2026-12-20T08:19:16.825185+00:00",
+  "db_asset_id": 1
+}

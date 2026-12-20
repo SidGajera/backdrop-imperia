@@ -1,0 +1,23 @@
+[Unit]
+Description=Backdrop Imperia Next.js frontend
+After=network.target backdrop-api.service
+
+[Service]
+Type=simple
+User=backdrop
+Group=backdrop
+WorkingDirectory=/srv/backdrop-imperia/web/.next/standalone
+EnvironmentFile=/srv/backdrop-imperia/.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
