@@ -77,10 +77,10 @@ class Settings(BaseSettings):
     jwt_refresh_secret: str = Field(default="dev-only-refresh-change-me")
     admin_totp_issuer: str = Field(default="Backdrop Imperia")
 
-    # Media storage adapter ("local" outside code tree in dev, "s3" in prod)
+    # Media storage adapter ("local" top-level /media in dev, "s3" in prod)
     media_storage_driver: Literal["local", "s3"] = Field(default="local")
     media_root: str = Field(
-        default="../media-storage",
+        default="media",
         validation_alias=AliasChoices("MEDIA_ROOT", "MEDIA_LOCAL_ROOT"),
     )
     media_signing_secret: str = Field(default="dev-only-media-signing-change-me")

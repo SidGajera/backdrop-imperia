@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
 """Reconcile MySQL `stored_files` rows against physical files under MEDIA_ROOT.
 
-Checks (PROMPT.md section 1.5):
+Checks (PROMPT.md sections 1.5 and 1.15):
 1. Every `stored_files` row exists on disk at `MEDIA_ROOT/<storage_key>`.
-2. Every file under `MEDIA_ROOT` has a corresponding `stored_files` row.
+2. Every file under the media data folders of `MEDIA_ROOT` has a `stored_files` row.
 3. Every file's live SHA-256 checksum matches `stored_files.checksum_sha256`.
+4. Folder health checks:
+   - No folder exceeds MAX_ENTRIES_PER_DIR (1,000 entries: files + subdirs).
+   - No directory exceeds MAX_DIR_DEPTH (4 levels below MEDIA_ROOT).
+   - No file sits outside the allowed `/media` layout (`products`, `collections`,
+     `guides`, `site`, `videos`, `documents`, `import`, `tmp`).
+   - Only allowed media extensions exist (`.avif`, `.webp`, `.jpg`, `.jpeg`,
+     `.png`, `.mp4`, `.webm`, `.pdf`).
 
-Exits non-zero (1) on any missing file, orphan file, invalid key, or checksum mismatch.
+Non-media tool/metadata entries (`processing/`, `storage-config/`, `manifests/`,
+`README.md`, `.gitkeep`) are excluded from the data-folder scan.
+
+Exits non-zero (1) on any discrepancy or folder health violation.
 
 Usage:
     api/.venv/bin/python scripts/verify_media.py          # Verify only (CI / deploy gate)
@@ -19,6 +29,7 @@ import argparse
 import hashlib
 import mimetypes
 import sys
+from collections import Counter
 from pathlib import Path
 
 from sqlalchemy import select
@@ -28,13 +39,20 @@ API_DIR = REPO_ROOT / "api"
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
-from app.core.config import get_settings  # noqa: E402
-from app.core.database import get_session_factory  # noqa: E402
-from app.core.storage_keys import validate_storage_key  # noqa: E402
-from app.core.ulid import generate_ulid  # noqa: E402
-from app.models.catalog import StoredFile  # noqa: E402
+from app.core.config import get_settings
+from app.core.database import get_session_factory
+from app.core.media_paths import (
+    ALLOWED_MEDIA_EXTENSIONS,
+    ALLOWED_TOP_LEVEL_DIRS,
+    MAX_DIR_DEPTH,
+    MAX_ENTRIES_PER_DIR,
+)
+from app.core.storage_keys import validate_storage_key
+from app.core.ulid import generate_ulid
+from app.models.catalog import StoredFile
 
-IGNORED_NAMES = {".gitkeep", ".ds_store", "thumbs.db"}
+IGNORED_NAMES = {".gitkeep", ".ds_store", "thumbs.db", "readme.md"}
+EXCLUDED_TOP_LEVEL_DIRS = {"processing", "storage-config", "manifests", "originals", "derived"}
 MIME_OVERRIDES = {
     ".avif": "image/avif",
     ".webp": "image/webp",
@@ -65,38 +83,85 @@ def guess_mime(path: Path) -> str:
 
 def infer_kind(storage_key: str) -> str:
     name = storage_key.rsplit("/", 1)[-1]
-    if name.endswith(".pdf") or "/invoices/" in f"/{storage_key}":
+    if name.endswith(".pdf") or storage_key.startswith("documents/"):
         return "invoice_pdf"
-    if name == "blur.webp":
+    if name == "blur.webp" or name.endswith("-blur.webp"):
         return "blur"
-    if name.startswith("poster."):
+    if name.startswith("poster.") or "-poster." in name:
         return "video_poster"
     if name.endswith((".mp4", ".webm", ".mov")):
         return "video"
-    if name.startswith("original."):
+    if "/original/" in f"/{storage_key}" or name.startswith("original."):
         return "original"
     return "image_variant"
 
 
-def scan_disk(media_root: Path) -> dict[str, Path]:
+def scan_disk(media_root: Path) -> tuple[dict[str, Path], list[str], list[str], list[str], list[str]]:
+    """Scan MEDIA_ROOT and return (files, outside_layout, over_limit_dirs, too_deep, bad_exts)."""
     files: dict[str, Path] = {}
+    outside_layout: list[str] = []
+    over_limit_dirs: list[str] = []
+    too_deep: list[str] = []
+    bad_exts: list[str] = []
+    entry_counts: Counter[str] = Counter()
+
     if not media_root.is_dir():
-        return files
+        return files, outside_layout, over_limit_dirs, too_deep, bad_exts
+
     for path in sorted(media_root.rglob("*")):
-        if not path.is_file() or path.name.lower() in IGNORED_NAMES:
+        rel_parts = path.relative_to(media_root).parts
+        if not rel_parts:
             continue
-        rel = path.relative_to(media_root).as_posix().lower()
-        files[rel] = path
-    return files
+        top = rel_parts[0].lower()
+        if top in EXCLUDED_TOP_LEVEL_DIRS:
+            continue
+        if len(rel_parts) == 1 and path.is_file() and path.name.lower() in IGNORED_NAMES:
+            continue
+
+        if path.is_dir():
+            if top not in ALLOWED_TOP_LEVEL_DIRS:
+                outside_layout.append(path.relative_to(media_root).as_posix())
+                continue
+            if len(rel_parts) > MAX_DIR_DEPTH:
+                too_deep.append(path.relative_to(media_root).as_posix())
+            parent_rel = path.parent.relative_to(media_root).as_posix()
+            if parent_rel != ".":
+                entry_counts[parent_rel] += 1
+            continue
+
+        if path.name.lower() in IGNORED_NAMES:
+            continue
+
+        rel_posix = path.relative_to(media_root).as_posix()
+        rel_lower = rel_posix.lower()
+        if top not in ALLOWED_TOP_LEVEL_DIRS or len(rel_parts) < 2:
+            outside_layout.append(rel_posix)
+            continue
+
+        if len(rel_parts) - 1 > MAX_DIR_DEPTH:
+            too_deep.append(rel_posix)
+
+        parent_rel = path.parent.relative_to(media_root).as_posix()
+        entry_counts[parent_rel] += 1
+
+        if path.suffix.lower() not in ALLOWED_MEDIA_EXTENSIONS:
+            bad_exts.append(rel_posix)
+
+        files[rel_lower] = path
+
+    for folder_rel, count in sorted(entry_counts.items()):
+        if count > MAX_ENTRIES_PER_DIR:
+            over_limit_dirs.append(f"{folder_rel} ({count} entries > {MAX_ENTRIES_PER_DIR})")
+
+    return files, outside_layout, over_limit_dirs, too_deep, bad_exts
 
 
 def sync_from_disk(media_root: Path, disk_files: dict[str, Path]) -> int:
+    _ = media_root
     inserted = 0
     updated = 0
     with get_session_factory()() as db:
-        existing = {
-            row.storage_key: row for row in db.scalars(select(StoredFile)).all()
-        }
+        existing = {row.storage_key: row for row in db.scalars(select(StoredFile)).all()}
         for raw_key, path in disk_files.items():
             key = validate_storage_key(raw_key)
             size = path.stat().st_size
@@ -129,7 +194,14 @@ def sync_from_disk(media_root: Path, disk_files: dict[str, Path]) -> int:
     return inserted + updated
 
 
-def verify(media_root: Path, disk_files: dict[str, Path]) -> int:
+def verify(
+    media_root: Path,
+    disk_files: dict[str, Path],
+    outside_layout: list[str],
+    over_limit_dirs: list[str],
+    too_deep: list[str],
+    bad_exts: list[str],
+) -> int:
     missing: list[str] = []
     invalid_keys: list[str] = []
     mismatches: list[str] = []
@@ -157,10 +229,18 @@ def verify(media_root: Path, disk_files: dict[str, Path]) -> int:
 
     orphans = sorted(set(disk_files.keys()) - db_keys)
 
+    folder_counts: Counter[str] = Counter(
+        k.rsplit("/", 1)[0] for k in disk_files if "/" in k
+    )
+    max_folder_count = max(folder_counts.values(), default=0)
+
     print(
         f"MEDIA_VERIFY root={media_root} db_rows={len(db_rows)} disk_files={len(disk_files)} "
+        f"folders={len(folder_counts)} max_per_folder={max_folder_count} "
         f"missing={len(missing)} orphans={len(orphans)} "
-        f"checksum_mismatches={len(mismatches)} invalid_keys={len(invalid_keys)}"
+        f"checksum_mismatches={len(mismatches)} invalid_keys={len(invalid_keys)} "
+        f"outside_layout={len(outside_layout)} over_limit_dirs={len(over_limit_dirs)} "
+        f"too_deep={len(too_deep)} bad_exts={len(bad_exts)}"
     )
     if invalid_keys:
         print("INVALID_KEYS (first 10):", invalid_keys[:10])
@@ -170,16 +250,33 @@ def verify(media_root: Path, disk_files: dict[str, Path]) -> int:
         print("ORPHAN_FILES (first 10):", orphans[:10])
     if mismatches:
         print("CHECKSUM_MISMATCHES (first 10):", mismatches[:10])
+    if outside_layout:
+        print("OUTSIDE_LAYOUT (first 10):", outside_layout[:10])
+    if over_limit_dirs:
+        print("OVER_LIMIT_DIRS (first 10):", over_limit_dirs[:10])
+    if too_deep:
+        print("TOO_DEEP (first 10):", too_deep[:10])
+    if bad_exts:
+        print("BAD_EXTENSIONS (first 10):", bad_exts[:10])
 
-    if invalid_keys or missing or orphans or mismatches:
+    if (
+        invalid_keys
+        or missing
+        or orphans
+        or mismatches
+        or outside_layout
+        or over_limit_dirs
+        or too_deep
+        or bad_exts
+    ):
         print("FAIL: Media verification found discrepancies.")
         return 1
-    print("OK: All stored_files rows and files under MEDIA_ROOT match cleanly.")
+    print("OK: All stored_files rows, files, and folder health checks pass.")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify stored_files rows against MEDIA_ROOT.")
+    parser = argparse.ArgumentParser(description="Verify stored_files rows and /media health.")
     parser.add_argument(
         "--sync",
         action="store_true",
@@ -188,10 +285,10 @@ def main() -> int:
     args = parser.parse_args()
 
     media_root = get_settings().resolved_media_local_root
-    disk_files = scan_disk(media_root)
+    disk_files, outside_layout, over_limit_dirs, too_deep, bad_exts = scan_disk(media_root)
     if args.sync:
         sync_from_disk(media_root, disk_files)
-    return verify(media_root, disk_files)
+    return verify(media_root, disk_files, outside_layout, over_limit_dirs, too_deep, bad_exts)
 
 
 if __name__ == "__main__":

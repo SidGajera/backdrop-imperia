@@ -21,16 +21,18 @@ type ProductPurchasePanelProps = {
 };
 
 export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
+  const safeVariants = product.variants ?? [];
+  const safeMedia = product.media ?? [];
   const [selectedVariantId, setSelectedVariantId] = useState<number>(
-    product.variants[0]?.id ?? 0,
+    safeVariants[0]?.id ?? 0,
   );
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [adding, setAdding] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const selectedVariant =
-    product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
-  const activeMedia = product.media[activeMediaIndex] ?? null;
+    safeVariants.find((v) => v.id === selectedVariantId) ?? safeVariants[0];
+  const activeMedia = safeMedia[activeMediaIndex] ?? null;
 
   const productUrl = `${siteConfig.brand.url.replace(/\/+$/, "")}/product/${product.slug}`;
   const whatsappUrl = buildWhatsAppUrl(
@@ -116,8 +118,8 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
         </div>
 
         <div className="mt-4 grid grid-cols-4 gap-3">
-          {product.media.length > 0
-            ? product.media.slice(0, 4).map((media, idx) => (
+          {safeMedia.length > 0
+            ? safeMedia.slice(0, 4).map((media, idx) => (
                 <button
                   key={media.id}
                   type="button"
@@ -210,8 +212,9 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
 
         <fieldset className="mt-7">
           <legend className="font-body text-[13px] font-semibold text-ink">Size</legend>
-          <div className="mt-2.5 flex flex-wrap gap-2.5">
-            {product.variants.map((variant) => {
+          {safeVariants.length > 0 ? (
+            <div className="mt-2.5 flex flex-wrap gap-2.5">
+              {safeVariants.map((variant) => {
               const active = variant.id === selectedVariant?.id;
               return (
                 <button
@@ -232,8 +235,13 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
                   {variant.size_label}
                 </button>
               );
-            })}
-          </div>
+              })}
+            </div>
+          ) : (
+            <p className="mt-2.5 font-body text-[14px] text-muted">
+              Standard size pricing available on WhatsApp enquiry.
+            </p>
+          )}
         </fieldset>
 
         <Link
@@ -255,7 +263,7 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
               className: "min-h-[56px]",
             })}
           >
-            {adding ? "Adding..." : "Add to bag"}
+            {adding ? "Adding..." : selectedVariant ? "Add to bag" : "Currently unavailable"}
           </button>
 
           <a

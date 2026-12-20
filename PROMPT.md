@@ -108,6 +108,28 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - A step is not done until those files are updated. List the updated docs in the step report.
 - If a rule in Part 1 conflicts with new instructions, the newest instruction wins and Part 1 is edited to match, with a change log entry.
 
+## 1.14 Runtime verification rule (nothing is "done" until it runs in a browser)
+- A step is not complete until the site is started (MySQL, API, media server, web) and the automated site crawl passes: every route and every product, collection and guide link returns 200 (or the intended redirect), with zero console errors, zero failed network requests, zero broken images (naturalWidth above 0) and the logo visible on every page.
+- The dev script (scripts/dev) must start every dependency including the media server, and fail loudly with a clear message if MySQL, the API or the media server is unreachable.
+- Every route segment has a loading state (loading.tsx with skeletons matching the layout), an error boundary (error.tsx) and a not-found page. A global-error.tsx exists. Errors show a friendly message and a retry button, log the error digest, and never expose stack traces or internals.
+- The API client distinguishes 404 (show not found), 4xx (show the problem), and 5xx or network failure (show a "temporarily unavailable, try again" page with retry, and log it). Pages must render safely when optional data is missing (no variants, no media, no description).
+- Every user action shows feedback: buttons show a spinner and are disabled while working, navigation shows a top progress bar, images show a blur or skeleton placeholder, forms show success and error states.
+
+## 1.15 Media folder inside the project (separate, sharded, searchable)
+- Media lives in one top-level folder `/media` at the project root, a sibling of `/web` and `/api`. It is never inside `/web/public`, `/web/src` or `/api/app`, so code builds, deploys and git never touch it. `MEDIA_ROOT` env var points to it (default `../media`), so it can move to another disk or a bucket later without code changes.
+- Git ignores everything under `/media` except `.gitkeep` files and `README.md`. Media is backed up separately (rsync or a scheduled copy), not through git.
+- Layout (max depth 4, max 1,000 files per folder):
+  - `media/products/<shard>/<product_public_id>/` for everything belonging to a product. `<shard>` is the first 2 hex characters of `sha256(product_public_id.lower())` (256 folders max, `00`-`ff`), so no folder ever holds thousands of entries (raw ULID prefixes all start with `01...`).
+  - `media/products/<shard>/<product_public_id>/original/` the untouched source file.
+  - `media/products/<shard>/<product_public_id>/derived/` generated sizes and formats (`<slug>-<seq>-<width>w.avif`, `.webp`, `.jpg`).
+  - `media/collections/`, `media/guides/`, `media/site/` (hero, banners, brand), `media/videos/<shard>/`, `media/documents/` (PDFs, size charts).
+  - `media/import/` staging for the Shopify import and bulk uploads; `media/tmp/` for in-progress work, cleaned by a scheduled job.
+- File names are lowercase, hyphenated, and include the product slug plus a sequence number, never random hashes alone, so a human can recognise a file in a folder listing. The unique `storage_key` in MySQL is the full relative path.
+- The database is the only search index. Never scan the disk to find a file. `media_assets` has indexes on `storage_key` (unique), `product_id`, `kind`, `status`, `created_at`. `scripts/media_find` queries MySQL by product slug, SKU, kind, or filename fragment and prints the path and public URL.
+- Moving or renaming a file is done only by `scripts/media_move`, which updates the database row and disk in one transaction and keeps a redirect or alias row for the old key.
+- Serving: nginx serves `/media/` directly from `MEDIA_ROOT` with long immutable cache headers, `X-Content-Type-Options: nosniff`, no directory listing, no path traversal, and only allowed extensions. Uploads are validated by content type and size, then renamed by the server; the client never chooses the path.
+- `scripts/verify_media` also checks folder health: no folder above 1,000 files, no files outside the layout, no orphan files without a DB row, no DB rows without a file. It fails CI on any problem.
+
 ---
 
 # PART 2: STEP PROMPTS (paste one at a time)
@@ -187,6 +209,49 @@ STEP 13. docs/DEPLOYMENT.md and infra files: systemd services (api with gunicorn
 STEP 14. Implement sections 1.4, 1.5 and 1.6 completely. (A) Central URL and API configuration: config.py, env.ts, routes.ts, api-routes.ts, per environment env files, startup validation, CI check for hardcoded URLs and for secrets in NEXT_PUBLIC. (B) Media: media_assets plus media_variants plus product_media, plus a row for every file (originals, every variant, posters, videos, PDFs), relative storage_key validated by rule, checksum, the two dedicated URL files (api/app/core/urls.py and web/src/lib/urls.ts) as the only place URLs are built, scripts/verify_media, files stored outside the code tree. Write media/processing/import_shopify.py that reads https://backdropimperia.com/products.json (all pages), downloads each image to MEDIA_ROOT, runs the pipeline, computes checksum, de-duplicates, creates the product (title, handle as slug, price, collection from the code prefix: XM=Christmas, KD or KB=Kids, BL or BA=Balloon, BD or BN=Birthday, LX=Luxury, BH=Boho, CT=Curtain, VT=Vintage, WG=Wings, TX=Texture, MT=Maternity, JM=Janmashtami) and links media. Resumable, rate limited, idempotent, logs failures, never stores a Shopify CDN URL. (C) MySQL standards: public_id ULIDs, lookup tables for occasion and style, composite indexes, keyset pagination, denormalized counters, retention for append only tables, FULLTEXT on real MySQL, reversible Alembic migrations with data migration, scripts/explain_queries on 50,000 products and 500,000 orders failing on full scans or over 50 ms, slow query log config, docs/DATABASE.md with Mermaid ER diagram. Tests run on real MySQL 8.4. Deliver changed files, the migration, explain results, hardcoded URL check results and exact test output.
 ```
 
+## Step 15: Diagnose and fix everything (run the site, find every bug)
+```
+STEP 15: DIAGNOSE AND FIX THE WHOLE WEBSITE. Read PROMPT.md sections 1.11 to 1.14 first.
+Known bugs reported by the owner: (1) clicking a product opens the generic "This page couldn't load, A server error occurred" page; (2) the header logo shows as a broken image; (3) the hero image is a grey placeholder; (4) there is no loader anywhere. Do not guess. Reproduce, find the root cause from real logs, then fix.
+
+A. START EVERYTHING AND REPRODUCE
+1. Start MySQL, run migrations, seed or import products, start the media server, API and web with scripts/dev. If scripts/dev does not start the media server or does not fail clearly when something is down, fix that first.
+2. Reproduce each bug. For the product click: capture the Next.js server log, the API log, and run curl against /api/v1/products and /api/v1/products/<slug> for a real slug. Report the exact root cause (API unreachable, wrong API_INTERNAL_URL, 500 from the API, a serialization error, bad media public_url, missing variants, slug encoding, and so on).
+3. Check the logo files exist and load at /brand/... and through the bundled import, and that MEDIA_BASE_URL serves a real file. Report why the hero image is empty.
+
+B. BUILD A SITE CRAWL TEST THAT CATCHES THESE
+1. Playwright test web/tests/e2e/site-crawl.spec.ts: read the sitemap and the API, then visit every static route and every product, collection and guide URL (all pages of the shop). For each page assert: HTTP 200 or intended redirect, no console errors, no failed requests, no hydration warnings, every <img> has naturalWidth above 0, the header and footer logos are visible, exactly one h1.
+2. Click test: from the shop page click the first 10 product cards and assert the product page renders its name, price, gallery and add to bag button. Test filters, search, pagination, add to cart, cart, checkout (Razorpay test mode), confirmation, each form, and admin login.
+3. Link test: collect every internal link on every page, request it, fail on any 404 or 5xx. Include header, footer, breadcrumbs, product cards, pagination, policies and sitemap.
+4. Run it at 1360 px and 390 px widths. Wire it into CI and into the Definition of done.
+
+C. FIX
+1. Fix every bug the crawl finds, root cause first.
+2. Error handling: add app/error.tsx, app/global-error.tsx, route segment error.tsx where useful, and a branded not-found. Make the API client map 404 to notFound(), 4xx to a clear message, and 5xx or network errors to a friendly "temporarily unavailable" page with Retry, logging the digest and request id. Never show stack traces.
+3. Loaders: add loading.tsx with layout matching skeletons for home, shop, collection, product, cart, checkout, guides and admin; Suspense streaming for slow sections; a top navigation progress bar; button loading states; image blur placeholders; no layout shift.
+4. Defensive rendering: products with no variants, no media, no description, or odd slugs must still render without crashing. URL encode and normalize slugs.
+5. Media: the logo and hero must render. Missing media shows a neutral placeholder and logs a warning, never a broken image.
+6. Health: /api/v1/health checks the database and media root; web shows a clear developer message in development when the API is unreachable.
+
+D. VERIFY AND REPORT
+Run: scripts/verify_media, hardcoded URL check, API tests on real MySQL 8.4, web lint, typecheck, build, the crawl test, axe and Lighthouse. Deliver a table of every route and its status before and after, the root cause of each reported bug, screenshots of the product page, home page header and a loading state, and exact command output. Add docs/TROUBLESHOOTING.md (symptom, cause, fix). Update README.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
+## Step 16: Media folder structure and search tooling
+```
+STEP 16: MEDIA FOLDER STRUCTURE. Read PROMPT.md sections 1.4, 1.5 and 1.15 first.
+Goal: all media lives inside the project in one separate top-level /media folder, organised so that finding, moving and backing up files stays fast even with 50,000 files.
+
+1. Create /media with the layout from 1.15 (products/<shard>/<product_public_id>/original and derived, collections, guides, site, videos, documents, import, tmp), plus media/README.md explaining it, and .gitkeep files. Add the git ignore rules. Add MEDIA_ROOT to the per-environment env files and to api/app/core/config.py only (single source of config).
+2. Update the importer and the media pipeline so every new file is written to the sharded path, with the slug-seq-width naming. Write only the relative storage_key to MySQL. Add an Alembic migration only if columns or indexes are missing (storage_key unique, product_id, kind, status, created_at).
+3. Write a one-time, resumable, dry-run-first script scripts/media_reorganize that moves the existing files (including media/originals/shopify-import and any flat folders) into the new layout, updates every storage_key in MySQL in a transaction per batch, logs a before/after report, and can roll back. Never delete originals.
+4. Write scripts/media_find (search by product slug, SKU, kind, filename fragment, status) and scripts/media_move (safe rename or move with DB update). Both use MySQL, never a disk scan.
+5. Extend scripts/verify_media with the folder health checks from 1.15 (max 1,000 files per folder, no orphans, no missing files, nothing outside the layout).
+6. Serve /media from nginx using infra/nginx config: immutable cache, nosniff, no autoindex, only allowed extensions. In dev, the media server serves the same MEDIA_ROOT.
+7. Tests: unit tests for the path builder (sharding, slug sanitising, traversal attempts), an integration test that imports 3 sample products and checks files, rows and public URLs, and a test that proves no folder exceeds the limit with 5,000 generated assets.
+8. Update README.md (media section and folder tree), docs/ARCHITECTURE.md, media/README.md and the PROMPT.md change log in the same commit. Report the final tree, the command output of verify_media, and the result of media_find for 3 real products. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -205,7 +270,9 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
-- 2026-12-20: Implemented `stored_files` table (Alembic `0003_stored_files_and_key_rules`), `api/app/core/storage_keys.py`, dedicated `api/app/core/urls.py` & `web/src/lib/urls.ts`, `scripts/verify_media`, `infra/nginx/media-server.conf`, enhanced hardcoded-URL/concatenation CI check, and `MediaImage` missing-file fallback.
+- 2026-12-20: Implemented Step 16: top-level sharded `/media` layout (`MEDIA_ROOT=./media`), `api/app/core/media_paths.py` using `sha256(public_id.lower())[:2]` (256 buckets, avoiding ULID `01` collision), migration `0004_media_assets_indexes`, `scripts/media_reorganize`, `scripts/media_find`, `scripts/media_move`, extended `scripts/verify_media` folder health checks, updated Nginx configs, and `api/tests/test_media_structure.py`.
+- 2026-12-20: Added 1.15 (media folder inside the project, separate, sharded, DB is the search index) and Step 16 (media structure, reorganize, find and move scripts).
+- 2026-12-20: Added 1.14 runtime verification rule (nothing is done until the site crawl passes, loaders and error boundaries required) and Step 15 (diagnose and fix whole site). Reported bugs: product click server error, broken logo, empty hero, no loaders.
 - 2026-12-20: Every stored file gets a database row with a relative storage_key; two dedicated URL files (api urls.py, web urls.ts) are the only place URLs are built; added scripts/verify_media reconciliation.
 - 2026-12-20: Added sections 1.11 (user friendly UX standards, security versus usability rules), 1.12 (website standards, India e-commerce compliance, observability), 1.13 (documentation rule), and the final review prompt.
 - 2026-12-20: Added Step 14, single source for URLs and APIs, relative media paths, MySQL growth standards, Shopify import.

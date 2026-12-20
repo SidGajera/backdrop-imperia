@@ -37,12 +37,17 @@ backdrop-imperia/
 - `api/app/core/urls.py` and `web/src/lib/urls.ts` are the only places that build URLs (media, site, API, admin). Everything else calls them.
 
 ## How media works
-- Files are stored under `MEDIA_ROOT` (outside the repo) and served at `MEDIA_BASE_URL`.
-- Every file (original, each resized version, video, poster, PDF) has its own database row. MySQL stores a relative `storage_key` only, for example `images/2026/12/<id>/960.webp`.
-- Full URL = `MEDIA_BASE_URL` + `/` + `storage_key`. Changing the base URL (local, live, CDN) updates every image with no database change.
+- Files are stored inside the project in the separate top-level `media/` folder (`MEDIA_ROOT=./media`, sibling of `web/` and `api/`), gitignored, and served at `MEDIA_BASE_URL` (Nginx `/media/` in prod, API route in dev).
+- Every file (original, each resized version, blur placeholder, video, poster, PDF) has its own database row in `stored_files`. MySQL stores a relative `storage_key` only, for example `products/a3/01ma.../derived/jungle-safari-01-960w.webp`.
+- Sharding uses the first 2 hex chars of `sha256(product_public_id.lower())` (256 buckets `00`-`ff`), so no folder ever exceeds 1,000 entries even at 50,000+ products.
+- Full URL = `MEDIA_BASE_URL` + `/` + `storage_key`, built only in `api/app/core/urls.py` and `web/src/lib/urls.ts`. Changing `MEDIA_BASE_URL` updates every image with no database change.
 - Never store Shopify image URLs. Import downloads the files to your own storage.
-- Keep a second backup copy of the originals.
-- `scripts/verify_media` checks that database rows and files on disk match. Run it after every import or deploy.
+- Keep a second backup copy of the originals (never deleted by `scripts/media_reorganize`).
+- Media scripts (MySQL-indexed, no disk scans for search/move):
+  - `python scripts/media_find.py --slug <slug>` (also `--sku`, `--kind`, `--fragment`, `--status`, `--files`)
+  - `python scripts/media_move.py <old_key> <new_key>` (safe move + DB transaction + 301 redirect alias)
+  - `python scripts/media_reorganize.py --dry-run` / `--apply` / `--rollback <journal.json>`
+  - `python scripts/verify_media.py` (integrity + folder health: max 1,000 entries, depth <= 4, no orphans/missing/mismatches)
 
 ## Local setup (native, no Docker)
 1. Install Node LTS, latest stable Python and MySQL 8.4.
@@ -79,11 +84,28 @@ Follow `PROMPT.md` Part 2, steps 1 to 14, one at a time. After each step: tests 
 ## Keeping docs current
 Every change updates README.md, the Change log at the bottom of PROMPT.md, the matching file in docs/, and .env.example when variables change, in the same commit.
 
+## Media folder layout
+```
+media/
+  products/<shard>/<product_public_id>/original/   # untouched originals (<slug>-<seq>.<ext>)
+  products/<shard>/<product_public_id>/derived/    # AVIF/WebP 320..1920w + blur (<slug>-<seq>-<width>w.<ext>)
+  collections/   guides/   site/   videos/<shard>/   documents/
+  import/        tmp/
+  processing/    storage-config/   manifests/      # pipeline scripts (tracked) and JSON manifests (gitignored)
+```
+Inside the project, outside `web/` and `api/`, gitignored (except `.gitkeep`, `README.md`, and pipeline code). `<shard>` is the first 2 hex chars of `sha256(product_public_id.lower())` (256 buckets `00`-`ff`), because raw ULID prefixes are time-ordered (`01...`) and would collide in one folder. Find files with `scripts/media_find` (queries MySQL), move them with `scripts/media_move`, check health with `scripts/verify_media`.
+
+## Troubleshooting
+- Product page shows "This page couldn't load": the API, MySQL or media server is not running, or API_INTERNAL_URL is wrong. Check `curl <API_PUBLIC_URL>/api/v1/health` first. See `docs/TROUBLESHOOTING.md`.
+- Images or logo missing: check the media server is running and `MEDIA_BASE_URL` serves a real file. Run `scripts/verify_media`.
+- Nothing is "done" until the site crawl test passes (`web/tests/e2e/site-crawl.spec.ts`).
+
 ## Rules that never change
 No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in git. No hardcoded URLs. No em dashes in website copy.
 
 ## Change log
-- 2026-12-20: Added `stored_files` (migration `0003`), strict `storage_key` validation, dedicated URL files (`api/app/core/urls.py`, `web/src/lib/urls.ts`), `scripts/verify_media`, cookieless Nginx `media-server.conf`, and `MediaImage` missing-file placeholder fallback.
+- 2026-12-20: Media folder rules (sharded layout, media_find, media_move, folder health checks).
+- 2026-12-20: Added runtime verification rule and Step 15 (diagnose and fix whole site, site crawl test, loaders, error pages).
 - 2026-12-20: Every file stored as a relative path row, dedicated URL files, verify_media check.
 - 2026-12-20: Added UX, website standards and documentation rules (PROMPT.md 1.11 to 1.13), final review prompt.
 - 2026-12-20: Added Step 14 (URLs single source, relative media paths, MySQL standards, Shopify import).

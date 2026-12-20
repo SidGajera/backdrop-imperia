@@ -13,6 +13,7 @@ import {
   SCHEMA_ORG_CONTEXT,
 } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
+import { siteUrl } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
 
@@ -53,19 +54,25 @@ export default async function ProductPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  const slug = (() => {
+    try {
+      return decodeURIComponent(rawSlug).trim();
+    } catch {
+      return rawSlug.trim();
+    }
+  })();
   let product;
   try {
     product = await getProduct(slug, { cache: "no-store" });
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
+    if (err instanceof ApiError && err.isNotFound) {
       notFound();
     }
     throw err;
   }
 
-  const baseUrl = siteConfig.brand.url.replace(/\/+$/, "");
-  const productUrl = `${baseUrl}/product/${product.slug}`;
+  const productUrl = siteUrl(`/product/${product.slug}`);
   const lowPrice = (product.starting_price_paise / 100).toFixed(2);
   const firstVariant = product.variants[0];
 
@@ -82,7 +89,7 @@ export default async function ProductPage({
     image:
       product.media.length > 0
         ? product.media.map((m) => m.public_url)
-        : [`${baseUrl}/brand/og-default.png`],
+        : [siteUrl("/brand/og-default.png")],
     offers: {
       "@type": "Offer",
       url: productUrl,

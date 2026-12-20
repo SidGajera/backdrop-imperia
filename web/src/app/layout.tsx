@@ -7,6 +7,7 @@ import { Header } from "@/components/layout/header";
 import { AnalyticsProvider } from "@/components/marketing/analytics-provider";
 import { ConsentBanner } from "@/components/marketing/consent-banner";
 import { JsonLd } from "@/components/seo/json-ld";
+import { NavigationProgress } from "@/components/ui/navigation-progress";
 import {
   buildLocalBusinessJsonLd,
   buildOrganizationJsonLd,
@@ -111,6 +112,7 @@ export default async function RootLayout({
             buildWebsiteSearchJsonLd(),
           ]}
         />
+        <NavigationProgress />
         <AnnouncementBar />
         <Header />
         <main id="main-content" className="flex-1">

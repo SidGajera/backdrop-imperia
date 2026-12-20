@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.media_paths import ALLOWED_MEDIA_EXTENSIONS
 from app.integrations.clamav import MalwareDetectedError, scan_bytes_with_clamav
 from app.integrations.storage import LocalStorageAdapter, StorageError, get_storage_adapter
 from app.models.catalog import MediaAsset
@@ -187,10 +188,16 @@ def serve_local_media(object_key: str) -> FileResponse:
             detail="Local media serving is disabled when using the s3 storage driver.",
         )
 
+    if any(part.startswith(".") for part in object_key.split("/")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
     try:
         path = adapter.resolve_path(object_key)
     except StorageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    if path.suffix.lower() not in ALLOWED_MEDIA_EXTENSIONS:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="File type not allowed.")
 
     if not path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found.")

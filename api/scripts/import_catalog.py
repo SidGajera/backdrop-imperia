@@ -261,6 +261,7 @@ def process_one_image(
     source_path: Path,
     alt_text: str,
     product_slug: str,
+    product_public_id: str | None,
     sort_order: int,
     derived_root: Path,
     manifests_root: Path,
@@ -271,7 +272,6 @@ def process_one_image(
 
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        # Verify primary file exists in local storage before skipping.
         settings = get_settings()
         if settings.media_storage_driver == "local":
             local_file = settings.resolved_media_local_root / manifest["object_key"]
@@ -291,6 +291,10 @@ def process_one_image(
         year_month=year_month,
         derived_root=derived_root,
         storage=storage,
+        product_public_id=product_public_id,
+        product_slug=product_slug,
+        seq=max(1, sort_order),
+        store_original=True,
     )
     payload["alt_text"] = alt_text[:300]
     payload["product_slug"] = product_slug
@@ -623,7 +627,20 @@ def main() -> int:
                     f"(failed={len(dl_failed)})"
                 )
 
-    # 3. Process images -> AVIF + WebP + blur -> storage adapter + manifests
+    # 2.5 Upsert products before media processing so sharded paths have real product public_ids.
+    slug_to_product_id: dict[str, int] = {}
+    slug_to_public_id: dict[str, str] = {}
+    if not args.skip_db:
+        print(f"Ensuring {len(product_meta)} product(s) exist in MySQL for sharded media paths...")
+        with get_session_factory()() as db:
+            collections = ensure_collections(db)
+            for raw, code, category, featured_flag in product_meta:
+                prod = upsert_product(db, raw, code, category, collections, featured_flag)
+                slug_to_product_id[prod.slug] = prod.id
+                slug_to_public_id[prod.slug] = prod.public_id
+            db.commit()
+
+    # 3. Process images -> sharded /media/{products,site}/... + AVIF + WebP + blur + manifests
     print(f"Processing {len(downloaded)} image(s) with {args.workers} workers...")
     manifests: list[dict[str, Any]] = []
     proc_failed: list[tuple[str, str]] = []
@@ -634,6 +651,7 @@ def main() -> int:
                 local_path,
                 item["alt_text"],
                 item["slug"],
+                slug_to_public_id.get(item["slug"]),
                 item["sort_order"],
                 derived_root,
                 manifests_root,
@@ -657,21 +675,11 @@ def main() -> int:
         print("Skipping database upsert (--skip-db).")
         return 0
 
-    # 4. Upsert collections, products, variants, and media_assets into MySQL
-    print(
-        f"Upserting {len(product_meta)} product(s) and "
-        f"{len(manifests)} media asset(s) into MySQL..."
-    )
+    # 4. Register media_assets, media_variants, product_media, and stored_files in MySQL
+    print(f"Registering {len(manifests)} media asset(s) into MySQL...")
     session_factory = get_session_factory()
-    slug_to_product_id: dict[str, int] = {}
     with session_factory() as db:
-        collections = ensure_collections(db)
-        for raw, code, category, featured_flag in product_meta:
-            prod = upsert_product(db, raw, code, category, collections, featured_flag)
-            slug_to_product_id[prod.slug] = prod.id
-        db.commit()
-
-        # Deduplicate by object_key (same photo hash reused across products).
+        # Deduplicate by object_key (same photo reused across products).
         seen_keys: set[str] = set()
         linked_count = 0
         for manifest in manifests:
@@ -695,6 +703,32 @@ def main() -> int:
                 status="ready",
             )
             upsert_media_asset(db, reg)
+            # Register every physical file row in stored_files.
+            for sf in manifest.get("stored_files") or []:
+                from app.core.ulid import generate_ulid
+                from app.models.catalog import StoredFile
+
+                existing_sf = db.scalar(
+                    select(StoredFile).where(StoredFile.storage_key == sf["key"])
+                )
+                if existing_sf is None:
+                    db.add(
+                        StoredFile(
+                            public_id=generate_ulid(),
+                            storage_key=sf["key"],
+                            kind=sf["kind"],
+                            mime=sf["mime"],
+                            bytes=int(sf["bytes"]),
+                            width=sf.get("width"),
+                            height=sf.get("height"),
+                            checksum_sha256=sf["checksum"],
+                            status="ready",
+                        )
+                    )
+                else:
+                    existing_sf.checksum_sha256 = sf["checksum"]
+                    existing_sf.bytes = int(sf["bytes"])
+                    existing_sf.status = "ready"
             # If asset already existed without product_id, ensure linkage is populated.
             existing_asset = db.scalar(
                 select(MediaAsset).where(MediaAsset.object_key == obj_key)

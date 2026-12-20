@@ -26,6 +26,10 @@ export function getMediaVariantUrl(
 ): string {
   const cleanKey = objectKey.replace(/^\/+/, "");
   const snappedWidth = pickMediaWidth(width);
+  const shardedMatch = cleanKey.match(/^(.*-\d{2,}-)\d+w\.(webp|avif|jpe?g|png)$/i);
+  if (shardedMatch && shardedMatch[1]) {
+    return mediaUrl(`${shardedMatch[1]}${snappedWidth}w.${format}`);
+  }
   const replaced = cleanKey.replace(
     /\/[^/]+\.(webp|avif|jpe?g|png)$/i,
     `/${snappedWidth}.${format}`,

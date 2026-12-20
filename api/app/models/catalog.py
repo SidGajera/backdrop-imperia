@@ -227,9 +227,10 @@ class MediaAsset(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     __tablename__ = "media_assets"
     __table_args__ = (
         Index("ix_media_assets_object_key", "object_key", unique=True),
-        Index("ix_media_assets_storage_key", "storage_key"),
+        Index("ix_media_assets_storage_key", "storage_key", unique=True),
         Index("ix_media_assets_checksum_sha256", "checksum_sha256", unique=True),
         Index("ix_media_assets_product_sort", "product_id", "sort_order"),
+        Index("ix_media_assets_kind", "kind"),
         Index("ix_media_assets_status", "status"),
         MYSQL_TABLE_ARGS,
     )

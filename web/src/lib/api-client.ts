@@ -29,12 +29,20 @@ export type ProductQueryParams = {
 };
 
 export class ApiError extends Error {
+  public readonly isNotFound: boolean;
+  public readonly isClientError: boolean;
+  public readonly isUnavailable: boolean;
+
   constructor(
     public readonly status: number,
     message: string,
+    public readonly requestId: string | null = null,
   ) {
     super(message);
     this.name = "ApiError";
+    this.isNotFound = status === 404;
+    this.isClientError = status >= 400 && status < 500 && status !== 404;
+    this.isUnavailable = status === 0 || status >= 500;
   }
 }
 
@@ -46,17 +54,27 @@ export function getApiBaseUrl(): string {
 }
 
 async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...init?.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, "Store service is temporarily unavailable. Please try again.");
+  }
 
   if (!response.ok) {
+    const requestId = response.headers.get("x-request-id");
     const detail = await response.text().catch(() => response.statusText);
-    throw new ApiError(response.status, detail || `API request failed (${response.status})`);
+    const message =
+      response.status >= 500
+        ? "Store service is temporarily unavailable. Please try again."
+        : detail || `Request failed (${response.status}).`;
+    throw new ApiError(response.status, message, requestId);
   }
   return (await response.json()) as T;
 }

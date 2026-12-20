@@ -20,10 +20,26 @@ coverage/
 playwright-report/
 test-results/
 .DS_Store
-# media files never go in git
+# media files never go in git (keep scripts, README, and .gitkeep placeholders)
+media/products/*
+media/collections/*
+media/guides/*
+media/site/*
+media/videos/*
+media/documents/*
+media/import/*
+media/tmp/*
 media/originals/*
 media/derived/*
 media/manifests/*.json
+!media/products/.gitkeep
+!media/collections/.gitkeep
+!media/guides/.gitkeep
+!media/site/.gitkeep
+!media/videos/.gitkeep
+!media/documents/.gitkeep
+!media/import/.gitkeep
+!media/tmp/.gitkeep
 !media/originals/.gitkeep
 !media/derived/.gitkeep
 !media/derived/images/.gitkeep

@@ -39,9 +39,19 @@ if str(API_DIR) not in sys.path:
 
 from app.core.config import get_settings
 from app.core.database import get_session_factory
+from app.core.media_paths import (
+    build_product_derived_key,
+    build_product_original_key,
+    build_scoped_key,
+    build_video_key,
+    slugify_segment,
+)
+from app.core.ulid import generate_ulid
 from app.integrations.storage import StorageAdapter, get_storage_adapter
+from app.models.catalog import StoredFile
 from app.repositories.media import upsert_media_asset
 from app.schemas.media import MediaAssetRegisterRequest
+from sqlalchemy import select
 
 IMAGE_WIDTHS = (320, 640, 960, 1280, 1920)
 BLUR_WIDTH = 20
@@ -140,6 +150,45 @@ def _human_alt_from_filename(filename: str) -> str:
     return f"{stem.capitalize()} photography backdrop" if stem else "Photography backdrop"
 
 
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _record_stored_file(
+    session: Any,
+    storage_key: str,
+    kind: str,
+    mime: str,
+    data: bytes,
+    width: int | None = None,
+    height: int | None = None,
+) -> None:
+    checksum = _sha256_bytes(data)
+    existing = session.scalar(select(StoredFile).where(StoredFile.storage_key == storage_key))
+    if existing is None:
+        session.add(
+            StoredFile(
+                public_id=generate_ulid(),
+                storage_key=storage_key,
+                kind=kind,
+                mime=mime,
+                bytes=len(data),
+                width=width,
+                height=height,
+                checksum_sha256=checksum,
+                status="ready",
+            )
+        )
+    else:
+        existing.kind = kind
+        existing.mime = mime
+        existing.bytes = len(data)
+        existing.width = width
+        existing.height = height
+        existing.checksum_sha256 = checksum
+        existing.status = "ready"
+
+
 def process_image(
     source_path: Path,
     mime_type: str,
@@ -147,10 +196,37 @@ def process_image(
     year_month: tuple[str, str],
     derived_root: Path,
     storage: StorageAdapter,
+    product_public_id: str | None = None,
+    product_slug: str | None = None,
+    seq: int = 1,
+    scope: str = "site",
+    store_original: bool = True,
 ) -> dict[str, Any]:
-    yyyy, mm = year_month
-    key_prefix = f"media/images/{yyyy}/{mm}/{asset_id}"
-    out_dir = derived_root / "images" / yyyy / mm / asset_id
+    _ = year_month
+    slug = slugify_segment(product_slug or source_path.stem)
+    src_ext = source_path.suffix.lower().lstrip(".") or "jpg"
+    if src_ext == "jpeg":
+        src_ext = "jpg"
+    if src_ext not in {"avif", "webp", "jpg", "png"}:
+        src_ext = "jpg"
+
+    def _derived_key(width_or_label: int | str, ext: str) -> str:
+        if product_public_id:
+            return build_product_derived_key(product_public_id, slug, seq, width_or_label, ext)
+        return build_scoped_key(scope, slug, seq, width_or_label, ext)
+
+    original_key: str | None = None
+    original_bytes: bytes | None = None
+    if store_original:
+        original_bytes = source_path.read_bytes()
+        original_key = (
+            build_product_original_key(product_public_id, slug, seq, src_ext)
+            if product_public_id
+            else build_scoped_key(scope, slug, seq, "original", src_ext)
+        )
+        storage.put_bytes(original_key, original_bytes, mime_type)
+
+    out_dir = derived_root / "tmp" / asset_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
     with Image.open(source_path) as raw_img:
@@ -160,16 +236,27 @@ def process_image(
     src_w, src_h = clean_img.size
     variants: dict[str, dict[str, Any]] = {}
     encoded_cache: dict[tuple[int, int], tuple[bytes, bytes]] = {}
+    stored_files: list[dict[str, Any]] = []
+    if original_key is not None and original_bytes is not None:
+        stored_files.append(
+            {
+                "key": original_key,
+                "kind": "original",
+                "mime": mime_type,
+                "bytes": len(original_bytes),
+                "width": src_w,
+                "height": src_h,
+                "checksum": _sha256_bytes(original_bytes),
+            }
+        )
 
     for target_w in IMAGE_WIDTHS:
         actual_w = min(target_w, src_w)
         actual_h = max(1, round(actual_w * (src_h / src_w)))
         dims = (actual_w, actual_h)
 
-        webp_name = f"{target_w}.webp"
-        avif_name = f"{target_w}.avif"
-        webp_path = out_dir / webp_name
-        avif_path = out_dir / avif_name
+        webp_path = out_dir / f"{target_w}w.webp"
+        avif_path = out_dir / f"{target_w}w.avif"
 
         if dims in encoded_cache:
             webp_bytes, avif_bytes = encoded_cache[dims]
@@ -188,10 +275,32 @@ def process_image(
             avif_bytes = avif_path.read_bytes()
             encoded_cache[dims] = (webp_bytes, avif_bytes)
 
-        webp_key = f"{key_prefix}/{webp_name}"
-        avif_key = f"{key_prefix}/{avif_name}"
+        webp_key = _derived_key(target_w, "webp")
+        avif_key = _derived_key(target_w, "avif")
         webp_url = storage.put_bytes(webp_key, webp_bytes, "image/webp")
         avif_url = storage.put_bytes(avif_key, avif_bytes, "image/avif")
+        stored_files.append(
+            {
+                "key": webp_key,
+                "kind": "image_variant",
+                "mime": "image/webp",
+                "bytes": len(webp_bytes),
+                "width": actual_w,
+                "height": actual_h,
+                "checksum": _sha256_bytes(webp_bytes),
+            }
+        )
+        stored_files.append(
+            {
+                "key": avif_key,
+                "kind": "image_variant",
+                "mime": "image/avif",
+                "bytes": len(avif_bytes),
+                "width": actual_w,
+                "height": actual_h,
+                "checksum": _sha256_bytes(avif_bytes),
+            }
+        )
 
         variants[str(target_w)] = {
             "width": actual_w,
@@ -202,10 +311,24 @@ def process_image(
 
     blur_path = out_dir / "blur.webp"
     blur_data_url = _encode_blur_placeholder(clean_img, blur_path)
-    blur_key = f"{key_prefix}/blur.webp"
-    blur_url = storage.put_bytes(blur_key, blur_path.read_bytes(), "image/webp")
+    blur_bytes = blur_path.read_bytes()
+    blur_key = _derived_key("blur", "webp")
+    blur_url = storage.put_bytes(blur_key, blur_bytes, "image/webp")
+    stored_files.append(
+        {
+            "key": blur_key,
+            "kind": "blur",
+            "mime": "image/webp",
+            "bytes": len(blur_bytes),
+            "width": BLUR_WIDTH,
+            "height": max(1, round(BLUR_WIDTH * (src_h / src_w))),
+            "checksum": _sha256_bytes(blur_bytes),
+        }
+    )
 
-    primary_key = f"{key_prefix}/1280.webp"
+    shutil.rmtree(out_dir, ignore_errors=True)
+
+    primary_key = _derived_key(1280, "webp")
     return {
         "asset_id": asset_id,
         "asset_type": "image",
@@ -217,10 +340,12 @@ def process_image(
         "height": src_h,
         "duration_seconds": None,
         "object_key": primary_key,
+        "original_key": original_key,
         "alt_text": _human_alt_from_filename(source_path.name),
         "blur_data_url": blur_data_url,
         "blur": {"key": blur_key, "url": blur_url, "width": BLUR_WIDTH},
         "variants": variants,
+        "stored_files": stored_files,
     }
 
 
@@ -261,9 +386,9 @@ def process_video(
     if not ffmpeg:
         raise RuntimeError("`ffmpeg` is required to process video files.")
 
-    yyyy, mm = year_month
-    key_prefix = f"media/video/{yyyy}/{mm}/{asset_id}"
-    out_dir = derived_root / "video" / yyyy / mm / asset_id
+    _ = year_month
+    slug = slugify_segment(source_path.stem)
+    out_dir = derived_root / "tmp" / asset_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
     mp4_path = out_dir / "video.mp4"
@@ -331,10 +456,10 @@ def process_video(
     blur_data_url = _encode_blur_placeholder(clean_poster, blur_path)
     poster_raw_path.unlink(missing_ok=True)
 
-    mp4_key = f"{key_prefix}/video.mp4"
-    poster_webp_key = f"{key_prefix}/poster.webp"
-    poster_avif_key = f"{key_prefix}/poster.avif"
-    blur_key = f"{key_prefix}/blur.webp"
+    mp4_key = build_video_key(asset_id, slug, 1, "video", "mp4")
+    poster_webp_key = build_video_key(asset_id, slug, 1, "poster", "webp")
+    poster_avif_key = build_video_key(asset_id, slug, 1, "poster", "avif")
+    blur_key = build_video_key(asset_id, slug, 1, "blur", "webp")
 
     mp4_url = storage.put_bytes(mp4_key, mp4_path.read_bytes(), "video/mp4")
     poster_webp_url = storage.put_bytes(
@@ -393,6 +518,31 @@ def register_in_db(manifest: dict[str, Any]) -> int:
     session_factory = get_session_factory()
     with session_factory() as session:
         asset = upsert_media_asset(session, payload)
+        for sf in manifest.get("stored_files") or []:
+            raw_key = str(sf["key"])
+            checksum = str(sf["checksum"])
+            existing_sf = session.scalar(
+                select(StoredFile).where(StoredFile.storage_key == raw_key)
+            )
+            if existing_sf is None:
+                session.add(
+                    StoredFile(
+                        public_id=generate_ulid(),
+                        storage_key=raw_key,
+                        kind=str(sf["kind"]),
+                        mime=str(sf["mime"]),
+                        bytes=int(sf["bytes"]),
+                        width=sf.get("width"),
+                        height=sf.get("height"),
+                        checksum_sha256=checksum,
+                        status="ready",
+                    )
+                )
+            else:
+                existing_sf.bytes = int(sf["bytes"])
+                existing_sf.checksum_sha256 = checksum
+                existing_sf.status = "ready"
+        session.commit()
         return int(asset.id)
 
 
