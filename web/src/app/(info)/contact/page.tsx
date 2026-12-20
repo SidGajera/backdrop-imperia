@@ -3,14 +3,17 @@ import { ContactForm } from "@/components/forms/contact-form";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon } from "@/components/ui/icon";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Contact Us",
   description:
     "Reach Backdrop Imperia in Surat on WhatsApp, phone or email for backdrop orders, custom sizes and studio sets.",
-  alternates: { canonical: "/contact" },
-};
+  path: "/contact",
+  imageKey: staticPreviewKey("contact"),
+  imageAlt: "Contact Backdrop Imperia on WhatsApp",
+});
 
 const CONTACT_ROWS = [
   { label: "WhatsApp", value: siteConfig.contact.whatsappNumber },

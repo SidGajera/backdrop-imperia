@@ -4,14 +4,17 @@ import { Plus } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Frequently Asked Questions",
   description:
     "Answers about ordering, sizes, washable fabric care, delivery times across India and returns.",
-  alternates: { canonical: "/faq" },
-};
+  path: "/faq",
+  imageKey: staticPreviewKey("faq"),
+  imageAlt: "Backdrop Imperia FAQ",
+});
 
 const FAQ_GROUPS = [
   {

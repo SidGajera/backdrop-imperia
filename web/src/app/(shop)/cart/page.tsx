@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { CartView } from "@/components/shop/cart-view";
 import { Container } from "@/components/ui/container";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Your bag",
-  robots: { index: false, follow: false },
-};
+  description: "Review your selected Backdrop Imperia backdrops before checkout.",
+  path: "/cart",
+  imageKey: staticPreviewKey("cart"),
+  imageAlt: "Your Backdrop Imperia bag",
+  noIndex: true,
+});
 
 export default function CartPage() {
   return (

@@ -14,8 +14,10 @@ import {
   buildLocalBusinessJsonLd,
   buildOrganizationJsonLd,
   buildWebsiteSearchJsonLd,
+  staticPreviewKey,
 } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
+import { mediaUrl } from "@/lib/urls";
 import "@/styles/globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -73,10 +75,11 @@ export const metadata: Metadata = {
     url: "/",
     images: [
       {
-        url: "/brand/og-default.png",
+        url: mediaUrl(staticPreviewKey("home")),
         width: 1200,
         height: 630,
-        alt: `${siteConfig.brand.name} - ${siteConfig.brand.tagline}`,
+        type: "image/jpeg",
+        alt: `${siteConfig.brand.name} | ${siteConfig.brand.tagline}`,
       },
     ],
   },
@@ -84,7 +87,12 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${siteConfig.brand.name} | Washable Photography Backdrops`,
     description: siteConfig.brand.description,
-    images: ["/brand/og-default.png"],
+    images: [
+      {
+        url: mediaUrl(staticPreviewKey("home")),
+        alt: `${siteConfig.brand.name} | ${siteConfig.brand.tagline}`,
+      },
+    ],
   },
 };
 

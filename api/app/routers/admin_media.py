@@ -166,6 +166,29 @@ def admin_list_quarantined_media(
     }
 
 
+@router.post("/regenerate-previews")
+def admin_regenerate_previews(
+    request: Request,
+    limit: int | None = Query(default=None, ge=1, le=2000),
+    actor: User = Depends(require_permission("media:write")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    """Regenerate 1200x630 progressive JPEG social preview cards and stored_files rows."""
+    import generate_previews  # type: ignore[import-not-found]
+
+    counts = generate_previews.generate_all_previews(apply=True, skip_existing=False, limit=limit)
+    record_audit_log(
+        db,
+        actor,
+        "regenerate_previews",
+        "media_asset",
+        0,
+        after=counts,
+        request=request,
+    )
+    return {"status": "ok", "counts": counts}
+
+
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def admin_upload_media_file(
     request: Request,

@@ -29,6 +29,26 @@ type QuarantinePayload = {
 export function MediaQuarantinePanel() {
   const [data, setData] = useState<QuarantinePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [regenBusy, setRegenBusy] = useState(false);
+  const [regenMsg, setRegenMsg] = useState<string | null>(null);
+
+  async function handleRegeneratePreviews() {
+    setRegenBusy(true);
+    setRegenMsg(null);
+    try {
+      const res = await adminFetch<{ status: string; counts: Record<string, number> }>(
+        `${API_ROUTES.adminMedia}/regenerate-previews`,
+        { method: "POST" },
+      );
+      setRegenMsg(
+        `Regenerated previews: ${res.counts.products ?? 0} products, ${res.counts.collections ?? 0} collections, ${res.counts.guides ?? 0} guides, ${res.counts.static ?? 0} static.`,
+      );
+    } catch {
+      setRegenMsg("Could not regenerate previews.");
+    } finally {
+      setRegenBusy(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -46,27 +66,40 @@ export function MediaQuarantinePanel() {
 
   return (
     <section className="rounded-[2px] border border-rule bg-white p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-2xl font-medium text-ink">
           Quarantine & error alerts
         </h2>
-        {data ? (
-          <div className="flex flex-wrap gap-4 font-body text-xs text-muted">
-            <span>
-              Media 404 (60s):{" "}
-              <strong className="text-ink">
-                {data.alerts.media_404_last_60s} / {data.alerts.media_404_threshold}
-              </strong>
-            </span>
-            <span>
-              API 5xx (60s):{" "}
-              <strong className="text-ink">
-                {data.alerts.api_5xx_last_60s} / {data.alerts.api_5xx_threshold}
-              </strong>
-            </span>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-4">
+          {data ? (
+            <div className="flex flex-wrap gap-4 font-body text-xs text-muted">
+              <span>
+                Media 404 (60s):{" "}
+                <strong className="text-ink">
+                  {data.alerts.media_404_last_60s} / {data.alerts.media_404_threshold}
+                </strong>
+              </span>
+              <span>
+                API 5xx (60s):{" "}
+                <strong className="text-ink">
+                  {data.alerts.api_5xx_last_60s} / {data.alerts.api_5xx_threshold}
+                </strong>
+              </span>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            disabled={regenBusy}
+            onClick={handleRegeneratePreviews}
+            className="min-h-[40px] rounded-[2px] border border-ink bg-ivory px-3 font-body text-xs font-medium text-ink hover:bg-linen disabled:opacity-50"
+          >
+            {regenBusy ? "Regenerating..." : "Regenerate previews"}
+          </button>
+        </div>
       </div>
+      {regenMsg ? (
+        <p className="mt-2 font-body text-xs text-muted">{regenMsg}</p>
+      ) : null}
 
       {error ? (
         <p className="mt-3 text-sm text-error">{error}</p>

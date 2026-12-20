@@ -5,17 +5,20 @@ import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { listProducts } from "@/lib/api-client";
 import { siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Our Story",
   description:
     "Printed to order in Surat, Gujarat. Over 15 years in the backdrop business with 50,000+ deliveries and 2,500+ studios supplied.",
-  alternates: { canonical: "/about" },
-};
+  path: "/about",
+  imageKey: staticPreviewKey("about"),
+  imageAlt: "About Backdrop Imperia, Surat",
+});
 
 const VALUES: ReadonlyArray<{ title: string; body: string; icon: IconName }> = [
   {

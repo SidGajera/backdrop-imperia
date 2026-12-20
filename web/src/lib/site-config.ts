@@ -24,9 +24,9 @@ export const siteConfig = {
   },
 
   contact: {
-    whatsappNumber: "[YOUR NUMBER]",
-    whatsappDigits: "",
-    phone: "[YOUR PHONE]",
+    whatsappNumber: "+91 98185 35326",
+    whatsappDigits: "919818535326",
+    phone: "+91 98185 35326",
     email: "[YOUR EMAIL]",
     addressLine: "[YOUR ADDRESS]",
     fullAddress: "[YOUR ADDRESS], Surat, Gujarat",
@@ -112,10 +112,14 @@ export const siteConfig = {
   },
 } as const;
 
-export function buildWhatsAppUrl(message?: string): string {
+export function whatsappLink(message?: string): string {
   const digits = siteConfig.contact.whatsappDigits.replace(/\D/g, "");
   const root = publicEnv.NEXT_PUBLIC_WHATSAPP_BASE_URL.replace(/\/+$/, "");
   const base = digits ? `${root}/${digits}` : `${root}/`;
   if (!message) return base;
   return `${base}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildWhatsAppUrl(message?: string): string {
+  return whatsappLink(message);
 }

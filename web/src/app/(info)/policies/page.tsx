@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { POLICIES_CONTENT, POLICIES_FOOTER_NOTE } from "@/lib/policies-content";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Policies (Shipping, Privacy, Terms)",
   description:
     "Plain-language shipping and returns, privacy policy (India DPDP Act aware), and terms of sale for Backdrop Imperia.",
-  alternates: { canonical: "/policies" },
-};
+  path: "/policies",
+  imageKey: staticPreviewKey("policies"),
+  imageAlt: "Backdrop Imperia policies and terms",
+});
 
 export default function PoliciesPage() {
   return (

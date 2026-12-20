@@ -15,7 +15,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Icon } from "@/components/ui/icon";
 import { listProducts, type ProductSort } from "@/lib/api-client";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { PRICE_OPTIONS } from "@/lib/shop-constants";
 import { buildWhatsAppUrl } from "@/lib/site-config";
 
@@ -102,14 +102,19 @@ export async function generateMetadata({
       ? `/shop?page=${page}`
       : "/shop";
 
-  return {
+  const baseMeta = buildMetadata({
     title:
       page > 1 && !filtered
         ? `All Backdrops, Page ${page}`
         : "All Photography Backdrops",
     description:
       "Browse washable photography backdrops printed to order in Surat. Filter by occasion, style, price and size.",
-    alternates: { canonical, languages: { "en-IN": canonical } },
+    path: canonical,
+    imageKey: staticPreviewKey("shop"),
+    imageAlt: "All Backdrop Imperia photography backdrops",
+  });
+  return {
+    ...baseMeta,
     robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
   };
 }

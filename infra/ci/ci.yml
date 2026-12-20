@@ -120,6 +120,9 @@ jobs:
       - name: Hardcoded URL and NEXT_PUBLIC secret check
         run: python3 scripts/check_hardcoded_urls.py
 
+      - name: WhatsApp single-source check
+        run: python3 scripts/check_whatsapp_number.py
+
       - name: Release placeholder check (fails on main if "[YOUR" remains)
         working-directory: web
         if: github.ref == 'refs/heads/main'

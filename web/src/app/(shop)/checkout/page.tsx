@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { CheckoutView } from "@/components/shop/checkout-view";
 import { Container } from "@/components/ui/container";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Checkout",
-  robots: { index: false, follow: false },
-};
+  description: "Complete your Backdrop Imperia order with UPI, cards, or NetBanking.",
+  path: "/checkout",
+  imageKey: staticPreviewKey("checkout"),
+  imageAlt: "Backdrop Imperia checkout",
+  noIndex: true,
+});
 
 export default function CheckoutPage() {
   return (

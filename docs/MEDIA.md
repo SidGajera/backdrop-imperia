@@ -103,3 +103,19 @@ Optional flags:
   api\.venv\Scripts\python.exe scripts\verify_media.py
   ```
 - **Missing media fallback:** `MediaImage` catches load errors, logs the failing `storage_key`, and renders a neutral grey placeholder block instead of a broken image icon.
+
+## Social Link Preview Cards (`generate_previews.py`, Step 23)
+- Generates **1200x630 progressive sRGB JPEG** preview images under `300 KB` (never AVIF or WebP) using brand tokens (`#12241D`, `#F5EFE4`, `#B08A4A`, `#E6D3A8`), the horizontal logo mark, smart subject cropping (`centering=(0.5, 0.35)`), and safe-margin text framing.
+- Stored in the readable `/media` layout and registered in MySQL `stored_files`:
+  - Static pages (`13`): `site/2026-12/og-<page>-01-1200w.jpg`
+  - Guides (`3`): `guides/<slug>--<date>/<slug>-og-1200w.jpg`
+  - Collections (`15`): `collections/<slug>--<date>/<slug>-og-1200w.jpg`
+  - Products (`605`): `products/<yyyy-mm>/<code>--<slug>--<date>/derived/<slug>-og-1200w.jpg`
+- Batch command (dry-run by default; resumable with `--skip-existing`):
+  ```powershell
+  api\.venv\Scripts\python.exe media\processing\generate_previews.py --dry-run
+  api\.venv\Scripts\python.exe media\processing\generate_previews.py --apply
+  ```
+- Admin action: `POST /api/v1/admin/media/regenerate-previews` (audited) and the `"Regenerate previews"` button in `/admin/media`.
+- Verification: `api\.venv\Scripts\python.exe scripts\verify_previews.py` verifies tags, HTTP `200`, `image/jpeg`, `1200x630`, `< 300 KB`, and uniqueness across crawled routes.
+- Typography note: Pillow uses `CormorantGaramond-Medium.ttf` / `HankenGrotesk-*.ttf` from `media/processing/fonts/` when present, otherwise falls back cleanly to system serif/sans fonts (`georgia.ttf`, `segoeui.ttf`).

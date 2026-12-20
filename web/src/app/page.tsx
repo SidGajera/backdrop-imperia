@@ -7,6 +7,7 @@ import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import {
   formatInrFromPaise,
   listProducts,
@@ -16,13 +17,14 @@ import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: `${siteConfig.brand.name} | Washable Photography Backdrops, Printed in Surat`,
-  },
+export const metadata: Metadata = buildMetadata({
+  title: `${siteConfig.brand.name} | Washable Photography Backdrops, Printed in Surat`,
   description: siteConfig.brand.description,
-  alternates: { canonical: "/", languages: { "en-IN": "/" } },
-};
+  path: "/",
+  imageKey: staticPreviewKey("home"),
+  imageAlt: `${siteConfig.brand.name} washable photography backdrops`,
+  absoluteTitle: true,
+});
 
 const HERO_PILLS = [
   { label: "Newborn Boho", href: "/product/newborn-boho", active: true },

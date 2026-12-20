@@ -5,17 +5,20 @@ import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { listProducts } from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Studio Backdrop Sets (3, 6 or 12 Themes)",
   description:
     "Coordinated washable photography backdrop sets sized to your studio floor. Trusted by 2,500+ studios across India.",
-  alternates: { canonical: "/studios" },
-};
+  path: "/studios",
+  imageKey: staticPreviewKey("studios"),
+  imageAlt: "Backdrop Imperia studio backdrop sets",
+});
 
 const TIERS = [
   {

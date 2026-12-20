@@ -4,12 +4,17 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { GUIDES } from "@/lib/guides-content";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildMetadata, staticPreviewKey } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Backdrop Buyer Guides",
-  description:
-    "Practical guides on photography backdrop sizes, washable matte fabric care and planning studio sets.",
+  ...buildMetadata({
+    title: "Backdrop Buyer Guides",
+    description:
+      "Practical guides on photography backdrop sizes, washable matte fabric care and planning studio sets.",
+    path: "/guides",
+    imageKey: staticPreviewKey("guides"),
+    imageAlt: "Backdrop Imperia photography guides",
+  }),
   alternates: {
     canonical: "/guides",
     languages: { "en-IN": "/guides" },

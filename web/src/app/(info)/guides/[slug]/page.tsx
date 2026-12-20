@@ -4,8 +4,14 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { ShareButtons } from "@/components/ui/share-buttons";
 import { GUIDES, getGuideBySlug } from "@/lib/guides-content";
-import { buildBreadcrumbJsonLd, SCHEMA_ORG_CONTEXT } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  buildMetadata,
+  guidePreviewKey,
+  SCHEMA_ORG_CONTEXT,
+} from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
 export function generateStaticParams() {
@@ -20,14 +26,14 @@ export async function generateMetadata({
   const { slug } = await params;
   const guide = getGuideBySlug(slug);
   if (!guide) return { title: "Guide not found" };
-  return {
+  return buildMetadata({
     title: guide.title,
     description: guide.description,
-    alternates: {
-      canonical: `/guides/${guide.slug}`,
-      languages: { "en-IN": `/guides/${guide.slug}` },
-    },
-  };
+    path: `/guides/${guide.slug}`,
+    imageKey: guidePreviewKey(guide.slug),
+    imageAlt: `${guide.title} guide preview`,
+    type: "article",
+  });
 }
 
 export default async function GuideDetailPage({
@@ -74,6 +80,10 @@ export default async function GuideDetailPage({
         <p className="mt-4 font-body text-[16.5px] leading-[1.65] text-muted">
           {guide.description}
         </p>
+
+        <div className="mt-6">
+          <ShareButtons title={guide.title} path={`/guides/${guide.slug}`} />
+        </div>
 
         <div className="mt-10 space-y-8 border-t border-rule pt-8">
           {guide.sections.map((section) => (

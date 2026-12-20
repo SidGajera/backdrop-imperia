@@ -2,14 +2,17 @@ import type { Metadata } from "next";
 import { CustomBriefForm } from "@/components/forms/custom-brief-form";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildMetadata({
   title: "Custom Size Backdrops & Urgent Shoots",
   description:
     "Send your wall size, theme and shoot date. We confirm price, print preview and delivery date before you pay.",
-  alternates: { canonical: "/custom" },
-};
+  path: "/custom",
+  imageKey: staticPreviewKey("custom"),
+  imageAlt: "Custom size photography backdrops printed in Surat",
+});
 
 const STEPS = [
   {

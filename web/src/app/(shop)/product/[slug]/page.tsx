@@ -8,10 +8,13 @@ import { Container } from "@/components/ui/container";
 import { ApiError, getProduct } from "@/lib/api-client";
 import {
   buildBreadcrumbJsonLd,
+  buildMetadata,
+  productPreviewKeyFromPrimary,
   SCHEMA_IN_STOCK,
   SCHEMA_NEW_CONDITION,
   SCHEMA_ORG_CONTEXT,
 } from "@/lib/seo";
+import { ShareButtons } from "@/components/ui/share-buttons";
 import { siteConfig } from "@/lib/site-config";
 import { siteUrl } from "@/lib/urls";
 
@@ -28,22 +31,18 @@ export async function generateMetadata({
     const fullTitle =
       product.seo_title ??
       `${product.name} Photography Backdrop for ${product.occasion}, Washable Fabric | ${siteConfig.brand.name}`;
-    return {
-      title: { absolute: fullTitle },
+    const previewKey = productPreviewKeyFromPrimary(
+      product.media[0]?.object_key,
+      product.slug,
+    );
+    return buildMetadata({
+      title: fullTitle,
       description: product.seo_description ?? product.short_description,
-      alternates: {
-        canonical: `/product/${product.slug}`,
-        languages: { "en-IN": `/product/${product.slug}` },
-      },
-      openGraph: {
-        title: fullTitle,
-        description: product.seo_description ?? product.short_description,
-        url: `/product/${product.slug}`,
-        images: product.media[0]
-          ? [{ url: product.media[0].public_url, alt: product.media[0].alt_text }]
-          : [{ url: "/brand/og-default.png", alt: product.name }],
-      },
-    };
+      path: `/product/${product.slug}`,
+      imageKey: previewKey,
+      imageAlt: `${product.name} photography backdrop preview`,
+      absoluteTitle: true,
+    });
   } catch {
     return { title: "Backdrop not found" };
   }
@@ -140,6 +139,17 @@ export default async function ProductPage({
         </nav>
 
         <ProductPurchasePanel product={product} />
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-5">
+          <span className="font-body text-[13px] font-medium text-muted">
+            Share this backdrop
+          </span>
+          <ShareButtons
+            title={product.name}
+            path={`/product/${product.slug}`}
+            sizeLabel={firstVariant?.size_label}
+          />
+        </div>
 
         {product.related.length > 0 ? (
           <div className="mt-16 border-t border-rule pt-12 lg:mt-20 lg:pt-16">

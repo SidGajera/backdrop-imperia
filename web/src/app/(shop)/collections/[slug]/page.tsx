@@ -9,7 +9,12 @@ import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ApiError, getCollection, listProducts } from "@/lib/api-client";
-import { buildBreadcrumbJsonLd, SCHEMA_ORG_CONTEXT } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  buildMetadata,
+  collectionPreviewKey,
+  SCHEMA_ORG_CONTEXT,
+} from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
@@ -37,15 +42,16 @@ export async function generateMetadata({
         ? `/collections/${col.slug}?page=${cleanPage}`
         : `/collections/${col.slug}`;
 
-    return {
-      title: col.seo_title
-        ? { absolute: col.seo_title }
-        : `${col.name} Photography Backdrops`,
+    const baseMeta = buildMetadata({
+      title: col.seo_title ?? `${col.name} Photography Backdrops`,
       description: col.seo_description ?? col.intro_copy ?? siteConfig.brand.description,
-      alternates: {
-        canonical: canonicalPath,
-        languages: { "en-IN": canonicalPath },
-      },
+      path: canonicalPath,
+      imageKey: collectionPreviewKey(col.slug),
+      imageAlt: `${col.name} photography backdrops`,
+      absoluteTitle: Boolean(col.seo_title),
+    });
+    return {
+      ...baseMeta,
       robots: hasFilters ? { index: false, follow: true } : { index: true, follow: true },
     };
   } catch {
