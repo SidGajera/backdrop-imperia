@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   trailingSlash: false,
+  // Ensure dynamic generateMetadata() tags (<meta name="description">, canonical, OG)
+  // render inside <head> instead of streaming into <body>.
+  htmlLimitedBots: /.*/,
   images: {
     unoptimized: false,
     remotePatterns: [

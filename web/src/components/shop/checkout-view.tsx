@@ -205,7 +205,7 @@ export function CheckoutView() {
 
   if (loading) {
     return (
-      <div className="rounded-[2px] border border-rule bg-linen p-8 font-body text-[15px] text-muted">
+      <div className="flex min-h-[320px] items-center justify-center rounded-[2px] border border-rule bg-linen px-6 py-14 text-center font-body text-[15px] text-muted">
         Loading checkout...
       </div>
     );
@@ -252,7 +252,7 @@ export function CheckoutView() {
 
   if (!cart || cart.items.length === 0) {
     return (
-      <div className="rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
+      <div className="flex min-h-[320px] flex-col items-center justify-center rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">
         <h2 className="font-display text-[36px] font-medium text-ink">Your bag is empty.</h2>
         <p className="mx-auto mt-3 max-w-[420px] font-body text-[15px] text-muted">
           Add a backdrop to your bag before checking out.

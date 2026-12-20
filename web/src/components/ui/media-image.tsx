@@ -13,6 +13,8 @@ export function MediaImage({
   alt,
   blurDataURL,
   placeholder,
+  priority,
+  fetchPriority,
   sizes = "(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 1280px",
   className,
   onError,
@@ -40,6 +42,8 @@ export function MediaImage({
       src={objectKey}
       alt={alt}
       sizes={sizes}
+      priority={priority}
+      fetchPriority={fetchPriority ?? (priority ? "high" : undefined)}
       blurDataURL={blurDataURL}
       placeholder={blurDataURL ? (placeholder ?? "blur") : "empty"}
       className={className}

@@ -130,6 +130,46 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Serving: nginx serves `/media/` directly from `MEDIA_ROOT` with long immutable cache headers, `X-Content-Type-Options: nosniff`, no directory listing, no path traversal, and only allowed extensions. Uploads are validated by content type and size, then renamed by the server; the client never chooses the path.
 - `scripts/verify_media` also checks folder health: no folder above 1,000 files, no files outside the layout, no orphan files without a DB row, no DB rows without a file. It fails CI on any problem.
 
+## 1.16 No blank space, no empty image slots (fill rules)
+- No product card, gallery, hero, banner or section may ever show a grey "photo pending" block or an empty gap to a customer. A product without at least one live image is not shown in the shop, related products, search, feeds or sitemap (status stays draft until a photo exists). The admin shows a "missing photo" warning instead.
+- Product images are the owner's own photos only (imported from the old site, uploaded in admin, or from the supplier). Never use stock, AI or another product's photo as a product image.
+- Non-product areas (hero, About, Studios, guides, category banners, empty states) may use free commercial-use photos (Unsplash, Pexels, Pixabay, or similar) chosen to match the brand tokens. They are downloaded into `media/site/` by the media pipeline, never hotlinked, and every one gets a `media_credits` row (author, source URL, license, date downloaded) so the license can be proven.
+- Every image URL always comes from MySQL (`storage_key` through `media_url()`), never from a hardcoded path. Pages read the database at build or revalidation time (ISR with on demand revalidation on admin change), not once per image per visitor.
+- Layout: every section uses the shared Container (centered, max width from tokens, equal side padding at every viewport from 320 px to 2560 px). Grids fill their row, cards have a fixed aspect ratio, titles truncate cleanly, and no section leaves an empty strip on either side or a half empty row (3 columns means 3 cards, otherwise hide the row).
+- A Playwright test checks at 390, 768, 1360, 1920 and 2560 px: no horizontal scroll, content centered within 2 px, no element with a "pending" placeholder class visible, no image with naturalWidth 0.
+
+## 1.17 Conversion standards (ethical, measurable)
+- Every claim on the site is true and provable: badges (Bestseller, New) come from real database data (order counts, created_at) and are hidden when there is no data. No fake urgency, stock, timers, reviews or discounts.
+- Shop listing: 24 products per page desktop (12 on mobile), "Showing 1 to 24 of 593" count, windowed pagination (Previous, 1, ellipsis, current minus 2 to plus 2, ellipsis, last, Next), never more than 9 page buttons; mobile shows "Page 6 of 25" with Previous and Next and a "Load more" button. Links are real anchors with the page in the URL, focus and scroll restored on back, scroll to top of the grid on page change, skeletons while loading.
+- Home: one clear value promise and one primary action above the fold, a trust strip with only verified facts (15 years, 50,000+ deliveries, 2,500+ studios), shop by occasion, best sellers from real data, how it works in 3 steps (choose, size, delivered), real reviews only, FAQ, WhatsApp help.
+- Product page: price with tax stated, size selector with guide, delivery estimate by PIN code, returns and washing care summary, payment methods shown, shipping cost clear before cart, sticky Add to bag on mobile, real photos including in-use or room shots where the owner has them, related products that always have photos.
+- Cart and checkout: guest checkout, UPI first, one page, address autofill and PIN lookup, inline plain language errors, order summary with total and GST before payment, trust cues (secure payment, returns, WhatsApp support), save progress, abandoned cart reminder only with consent.
+- Search: suggestions as you type, tolerant of typos, zero result page that offers popular collections and WhatsApp help.
+- Friction removal: no forced account, no popups on first load, one consent banner, fast mobile (1.10), readable forms, clear error recovery.
+- Measurement: events from 1.9 power a funnel (view product, add to cart, begin checkout, add payment, purchase) with drop off per step, plus search usage, zero result searches, WhatsApp clicks, and conversion rate by source and device. Admin dashboard shows these. Microsoft Clarity enabled with consent.
+- Testing: simple feature flags and an A/B test helper (consent aware, no flicker) so headlines, CTAs and layouts can be tested one at a time. Change one thing per test and keep a log in docs/CRO.md of hypothesis, result and decision.
+
+## 1.18 Responsive and device standards
+- Mobile first. Breakpoints in tokens: 320, 360, 390, 430 (phones), 600, 768, 834 (tablets), 1024, 1280, 1440, 1920, 2560 (laptops, desktops, large screens). Layout must be correct at every width from 320 to 2560 px, not only at the breakpoints.
+- Test matrix (Playwright projects): iPhone SE (375x667), iPhone 14 (390x844), Pixel 7 (412x915), Galaxy Fold folded (280x653), iPad portrait (768x1024), iPad landscape (1024x768), laptop (1366x768), desktop (1920x1080), ultrawide (2560x1080). Browsers: Chromium, WebKit (Safari), Firefox. Both orientations on phones and tablets.
+- Rules: no horizontal scroll at any width, no text smaller than 16 px for body, tap targets 44 px minimum with spacing, no hover only actions (touch alternatives for everything), sticky bars must not cover content or inputs (use safe area insets and dvh units, not 100vh), images use srcset and sizes with fixed aspect ratios, fluid type with clamp, containers centered with equal padding, grids that reflow (never fixed pixel widths), tables turn into cards or scroll inside their own container.
+- Inputs: correct input types and inputmode (tel, email, numeric for PIN), autocomplete attributes, no zoom on focus in iOS (16 px inputs), keyboard does not hide the submit button.
+- Navigation: mobile menu is a full height drawer with focus trap, search reachable in one tap, bag always visible, no desktop mega menu on touch.
+- Also support: browser zoom to 200 percent, text size increase, dark mode not required, reduced motion, landscape phones, slow 4G (Lighthouse mobile), notched phones (safe areas), print styles for invoices.
+- Visual regression: Playwright screenshots of key pages for every project in the matrix, stored as baselines, and a failing test when layout shifts by more than a small threshold.
+
+## 1.19 Image quality, formats, assets and errors
+- Resolution is the top priority. Originals are never modified, never deleted, never re-encoded. Delivered copies never upscale. The largest delivered size is the original's native width, capped at 3840 px, with widths 320, 640, 960, 1280, 1920, 2560, 3840 (only those at or below the native width, always including native width if it is under 3840).
+- Formats served with <picture>: AVIF first, WebP second, JPEG fallback (every browser). Quality targets: AVIF cq 28 to 32 or quality 65 to 75 with 4:4:4 chroma for textured fabric photos, WebP quality 88 to 92 with method 6, JPEG quality 88 progressive with mozjpeg. Convert to sRGB and embed the profile, strip EXIF GPS and other private metadata, keep orientation correct.
+- Automatic quality gate: for each derived file compute SSIM (and PSNR) against the original resized to the same width. If SSIM is below 0.985, re-encode at higher quality until it passes, and record the final quality and SSIM in the database row. A file that cannot pass is flagged and the original format is served instead. If AVIF is not smaller than WebP at equal SSIM, do not publish the AVIF.
+- Social and link previews: og:image, twitter:image, Google Merchant and Meta catalog feeds, sitemap images, JSON-LD images and emails always use a JPEG (or PNG for logos) at 1200x630 (og) or 1200x1200 (feeds), built by the pipeline, absolute https URL from media_url(), under 5 MB, with alt text. Never AVIF or WebP in these places. Test with the Facebook Sharing Debugger, WhatsApp, LinkedIn Post Inspector and the Rich Results Test. Previews must work for every language and every page, with localized titles later.
+- next/image uses the custom loader and serves the pipeline files only (no Next.js re-optimization of media). Always set width, height, sizes, alt, blur placeholder, lazy loading (priority only for the LCP image), decoding async, and a fixed aspect ratio so nothing shifts.
+- Asset management: fonts self hosted as woff2 with font-display swap and preload for the two used weights; icons as an SVG sprite or lucide imports; favicons and manifest icons generated from the logo; every static asset has a hashed filename and immutable cache headers; one asset manifest (docs/ASSETS.md) lists every non media asset, its source, license and size. Budget: no image above 300 KB for a card, 600 KB for a gallery image at 1280 px, hero image under 250 KB at 1920 px.
+- Error standard, API: every error returns RFC 9457 problem details JSON (type, title, status, detail, code, request_id), with stable machine readable codes, correct status codes (400, 401, 403, 404, 409, 410, 422, 429, 500, 503), no stack traces or SQL in responses, a request id in every response header and log line, and a central exception handler. Validation errors list each field with a plain message.
+- Error standard, web: one error mapping layer from API errors to user messages, error boundaries per route, not found pages, friendly offline and retry states, a request id shown on 500 pages so support can find the log, errors sent to Sentry with release tag and no personal data.
+- Error standard, media pipeline: every job is idempotent and resumable. Write to a temp file, verify, then atomic rename. Failures go to a media_jobs table (status, attempts, error code, message, last_attempt) with retries and backoff, then to a quarantine state visible in admin. Corrupt, truncated, wrong MIME, too large or too small files are rejected with a clear code. A failed derivative never leaves a half written file or a database row pointing to nothing. Missing media at serve time returns 404 with a short cache, the page shows a neutral placeholder only in admin and a hidden product on the storefront (1.16).
+- Monitoring: log and alert on pipeline failure rate, 5xx rate, 404 spikes on /media, checkout and webhook failures.
+
 ---
 
 # PART 2: STEP PROMPTS (paste one at a time)
@@ -319,6 +359,116 @@ Goal: all media lives inside the project in one separate top-level /media folder
 8. Update README.md (media section and folder tree), docs/ARCHITECTURE.md, media/README.md and the PROMPT.md change log in the same commit. Report the final tree, the command output of verify_media, and the result of media_find for 3 real products. Then wait.
 ```
 
+## Step 17: Fill every image slot and remove blank space
+```
+STEP 17: NO BLANK SPACE, EVERY IMAGE FROM MYSQL. Read PROMPT.md sections 1.2, 1.5, 1.14, 1.15 and 1.16 first.
+Owner's screenshot: the "Often shot with" row shows two "PHOTO PENDING" cards, and at 2210 px wide the content stops about 250 px short of the right edge (not centered).
+
+A. AUDIT (report before coding)
+1. SQL report: count products with and without live media, list slugs with none, count media_assets by kind and status. Check that every product_media row points to a media_assets row whose file exists (scripts/verify_media).
+2. List every place the UI can render an empty or placeholder image slot (product cards, related rows, gallery, hero, collections, guides, About, Studios, emails, feeds, OG images). Find why the two cards in the screenshot have no image.
+3. Find why the layout is not centered at wide screens (Container usage, max-width without mx-auto, fixed widths, sections outside the Container).
+
+B. PRODUCT PHOTOS (owner's own photos only)
+1. Finish the catalog import of the owner's photos into the 1.15 layout (resumable, dry run first, run on a copy first). Match images to products by SKU or slug. Report products still without photos.
+2. Products without a live image are excluded from shop, related rows, search, feeds and sitemap, and flagged in admin. Related and "Often shot with" rows only pick products that have images and always return a full row (fill from the same collection, then popular), or hide the row.
+
+C. NON PRODUCT IMAGES (free commercial photos)
+1. Add scripts/fetch_site_images: downloads a reviewed list of free commercial-use photos (Unsplash, Pexels or Pixabay) for hero, About, Studios, guides, collection banners and empty states into media/site/ through the media pipeline (all variants, blur placeholder), registers storage_key rows, and writes a media_credits row (author, source URL, license, date). The owner approves the list first. Never hotlink. Never use these for products.
+2. Add alt text for every one. Show credits on a /credits page if the license asks for attribution.
+
+D. LAYOUT FIXES
+1. Use the shared Container everywhere, centered with equal padding at all widths up to 2560 px. Fix every section that breaks this.
+2. Grids fill rows, cards use fixed aspect ratios, no empty strips, no half empty rows, no dead vertical gaps (compare to design/screens).
+3. Remove the visible "photo pending" block from production. In development it may stay as a developer warning outside the customer UI.
+
+E. VERIFY
+- Playwright at 390, 768, 1360, 1920 and 2560 px on home, shop, product, collection, about, studios, guides, cart, checkout: no horizontal scroll, content centered within 2 px, no placeholder visible, no naturalWidth 0, no console errors.
+- Run verify_media, the hardcoded URL check, lint, typecheck, build, the site crawl.
+- Deliver the SQL report, before and after screenshots at 1360 and 2560 px, the list of products still without photos, the media_credits table, and exact command output. Update README.md, docs/MEDIA.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
+## Step 18: Professional conversion pass and pagination fix
+```
+STEP 18: CONVERSION AND POLISH PASS. Read PROMPT.md sections 1.3, 1.10, 1.11, 1.12, 1.14, 1.16 and 1.17 first.
+Owner's screenshot: the shop shows every page number (1 to 101) as buttons that wrap onto many rows. Page size is 6 with 593 products. This looks unprofessional and hurts conversion.
+
+A. PAGINATION AND LISTING
+1. Page size 24 desktop and 12 mobile. Build one reusable Pagination component with the windowed pattern from 1.17, accessible (nav landmark, aria-current, 44 px targets), anchors with real URLs, Previous and Next, "Showing X to Y of Z", and a mobile "Page N of M" plus "Load more" that still updates the URL. Offset pagination keeps a depth cap, keyset otherwise.
+2. Filter changes reset to page 1, selections stay in the URL, removable chips and a clear all, result counts, back button restores scroll. Self canonical on paginated pages, noindex on filtered and sorted URLs.
+3. Badges (Bestseller, New) come only from real data with thresholds in config. Remove any hardcoded badge. Hide a badge when data is missing.
+
+B. FULL SITE AUDIT AGAINST 1.17
+1. Walk home, shop, collection, product, cart, checkout, confirmation, studios, custom size, about, contact, FAQ, policies at 390, 768, 1360 and 1920 px. Produce a table: page, issue, severity, fix. Cover visual polish (spacing, alignment, type scale, image ratios, focus states, hover states), copy clarity, trust cues, friction, speed and any dead space.
+2. Fix everything of high or medium severity in this step. List low items in docs/CRO.md as a backlog.
+
+C. CONVERSION FEATURES (only what is true and data backed)
+1. Trust strip, how it works, delivery estimate by PIN, size guide, returns and care summary, payment methods row, WhatsApp help on product and cart, sticky mobile Add to bag, search suggestions and a useful zero result page, related products that always have photos.
+2. Consent aware funnel analytics per 1.17 and an admin "Funnel" screen showing step counts, drop off, conversion rate by source and device, top searches and zero result searches.
+3. Feature flag and A/B helper with no layout flicker, off by default. Create docs/CRO.md with a test log template and the first three test ideas (hero headline, product page CTA text, free shipping message only if it is true).
+
+D. VERIFY
+- Playwright at the four widths: pagination on page 1, 6, 25 and last, filter plus pagination, back button, keyboard use; checkout flow in test mode; axe, Lighthouse mobile 90 or higher, CLS under 0.1.
+- Run lint, typecheck, tests on real MySQL, build, site crawl, verify_media.
+- Deliver the audit table, before and after screenshots of shop, home, product, cart and checkout at 390 and 1360 px, test and Lighthouse output. Update README.md, docs/CRO.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
+## Step 19: Responsive pass for all devices
+```
+STEP 19: RESPONSIVE FOR ALL DEVICES. Read PROMPT.md sections 1.10, 1.11, 1.14, 1.16, 1.17 and 1.18 first.
+
+A. SET UP THE MATRIX
+1. Configure Playwright projects for every device and browser in 1.18 (Chromium, WebKit, Firefox) and a script npm run test:devices. Add automatic checks that run on every page: no horizontal scroll, no element wider than the viewport, no tap target under 44 px, body text 16 px or more, no overlap between sticky bars and the main content or form fields, no console errors, no image with naturalWidth 0.
+2. Crawl every route (storefront, checkout, policies, admin) on every project and produce a table of failures before any fix.
+
+B. FIX
+1. Fix every failure, mobile first. Use fluid type (clamp), flexible grids, aspect ratio boxes, safe area insets, dvh units, srcset and sizes on every image, and touch friendly alternatives to hover.
+2. Check these components on all sizes: header and mobile drawer, search, shop filters (bottom sheet on phones, sidebar on desktop), pagination, product gallery (swipe and zoom on touch, arrows on desktop), size selector, sticky add to bag, cart, checkout form and payment step, footer, forms, consent banner, floating WhatsApp button (must not cover the cart button, banner or fields), admin tables and forms (usable on a tablet, readable on a phone).
+3. Inputs: correct types, inputmode and autocomplete, 16 px fields, the keyboard never hides the submit button.
+4. Test 200 percent browser zoom, larger text size, landscape phones, slow 4G throttling, reduced motion.
+
+C. VISUAL REGRESSION
+- Store Playwright screenshot baselines of home, shop, product, cart, checkout, studios, about, contact for every project in the matrix. The suite fails on unexpected layout changes. Add it to CI.
+
+D. VERIFY AND REPORT
+- Run lint, typecheck, build, the site crawl, verify_media, axe and Lighthouse mobile (90 or higher) and desktop.
+- Deliver: the before and after failure table, a grid of screenshots (one per device) for home, shop, product and checkout, and the exact command output. Update README.md, docs/RESPONSIVE.md (matrix, rules, how to add a device) and the PROMPT.md change log in the same commit. Then wait.
+```
+
+## Step 20: Image pipeline quality, preview safe images, assets and error handling
+```
+STEP 20: IMAGE QUALITY, FORMATS, ASSETS AND ERRORS. Read PROMPT.md sections 1.5, 1.14, 1.15, 1.16 and 1.19 first. Resolution is the highest priority. Originals are never modified or deleted.
+
+A. AUDIT (report before coding)
+1. List current derived widths, formats and quality settings, the largest source dimensions, and the total media size. Compare a sample of 20 originals to their current outputs at the same width and report SSIM, PSNR and file sizes. Find every place images are served or referenced (cards, gallery, zoom, OG tags, feeds, sitemap, JSON-LD, emails, admin) and which format each uses.
+2. Check og:image and twitter:image on home, shop, product, collection, guides and policies: format, size, absolute URL, status code.
+
+B. PIPELINE
+1. Rebuild the derivative generator per 1.19: native width cap 3840, widths list, no upscaling, AVIF, WebP and JPEG (mozjpeg) variants, sRGB, EXIF GPS stripped, blur placeholder, and an SSIM quality gate that raises quality until the score passes (record quality and SSIM per variant in MySQL). Skip AVIF when it is not smaller at equal SSIM.
+2. Generate preview images: JPEG 1200x630 for og and twitter, 1200x1200 JPEG for Merchant and Meta feeds, with the logo-safe crop (smart crop on the subject, no distortion). Store them as their own rows and storage_keys.
+3. Make jobs idempotent and resumable, write to temp then atomic rename, retries with backoff, media_jobs table, quarantine state, clear error codes. Re-run on existing media in batches on a copy first (dry run, report, then apply).
+4. Never touch originals. verify_media also checks SSIM metadata presence and that every product has all required variants.
+
+C. FRONTEND
+1. A single Picture component: <picture> with AVIF, WebP, JPEG sources, srcset and sizes, width and height, alt, blur placeholder, lazy loading except the LCP image, decoding async. Zoomable gallery loads the 2560 or native size on demand. Fix any place that bypasses it.
+2. Replace every og:image, twitter:image, feed, sitemap image, JSON-LD image and email image with the JPEG preview rows via media_url(). Add a test that fetches each and checks content type, dimensions and size.
+
+D. ASSETS
+1. Self host fonts as woff2 with preload and font-display swap, generate favicons and manifest icons, hashed filenames with immutable cache headers, and write docs/ASSETS.md (every non media asset, source, license, size, budget). Enforce the size budgets in 1.19 in CI.
+
+E. ERRORS
+1. API: RFC 9457 problem details everywhere, stable error codes, request id header and logs, central handler, no internals leaked, field level validation messages.
+2. Web: central error mapping to user messages, route boundaries, not found, offline and retry states, request id on 500 pages, Sentry without personal data.
+3. Media: 404 handling with short cache, quarantine view in admin, alerts on failure rate.
+4. Tests: unit tests for the quality gate, no upscaling, AVIF skip rule, EXIF stripping, atomic write after a forced crash, corrupt file rejection; API error format tests; a Playwright test that every page's preview tags point to a valid JPEG.
+
+F. VERIFY AND REPORT
+- Run the SSIM comparison again on the same 20 samples (before and after), plus a visual side by side at 100 percent zoom for 5 photos (original vs AVIF vs WebP vs JPEG). Report total size before and after.
+- Validate previews with the Facebook Sharing Debugger, LinkedIn Post Inspector, WhatsApp, and the Rich Results Test (screenshots or exact output). Test in Chrome, Safari, Firefox and Edge, on a phone.
+- Run lint, typecheck, tests on real MySQL, build, site crawl, verify_media, Lighthouse and axe.
+- Update README.md, docs/MEDIA.md, docs/ASSETS.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -337,6 +487,11 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-20: Verification gap closed: configured `@axe-core/playwright` (`npm run test:a11y`, 14 routes at 390 and 1360 px) and `@lhci/cli` (`npm run test:lighthouse`, mobile and desktop, 3 runs each, 4 categories >= 90, `LCP <= 2500`, `CLS <= 0.1`, using Playwright Chromium) in `web/lighthouserc.json`, `web/lighthouserc.desktop.json`, `web/scripts/run-lighthouse.mjs`, and `infra/ci/ci.yml`. Fixed WebP brand logos (`371 KB -> 38 KB`), AVIF loader, `fetchPriority="high"`, `<head>` metadata (`htmlLimitedBots: /.*/`), `/shop` heading order, `/cart` and `/checkout` CLS (`0.0000`), and `localhost:3000` LHCI origin matching `CORS_ORIGINS`.
+- 2026-12-20: Added 1.19 (image quality gate, AVIF/WebP/JPEG, JPEG only for previews and feeds, asset and error standards) and Step 20. Corrected 1.5 widths in practice: sizes now follow 1.19.
+- 2026-12-20: Added 1.18 responsive and device standards and Step 19 (device and browser matrix, automatic layout checks, visual regression).
+- 2026-12-20: Added 1.17 conversion standards and Step 18 (windowed pagination, 24 per page, data backed badges only, full audit, funnel analytics, A/B helper). Reason: shop showed 101 page buttons.
+- 2026-12-20: Added 1.16 (no blank space, no empty image slots, products without photos hidden, free stock only for non product areas with license records, centered layout) and Step 17.
 - 2026-12-20: Implemented Step 8 Admin Panel (`0005_admin_v2`, 4-role RBAC matrix, TOTP QR + 10 hashed recovery codes, refresh rotation with family reuse detection, double-submit CSRF, sanitized before/after audit log, 14 responsive admin screens, sharded multipart uploader, `scripts/create_owner`, `api/tests/test_admin_v2.py`, `web/tests/e2e/admin-v2.spec.ts`, `docs/ADMIN.md`).
 - 2026-12-20: Expanded Step 8 (admin panel): roles and permission matrix, recovery codes, refresh reuse detection, media library using the 1.15 layout, full screen list, tests, docs/ADMIN.md.
 - 2026-12-20: Implemented Step 16: top-level sharded `/media` layout (`MEDIA_ROOT=./media`), `api/app/core/media_paths.py` using `sha256(public_id.lower())[:2]` (256 buckets, avoiding ULID `01` collision), migration `0004_media_assets_indexes`, `scripts/media_reorganize`, `scripts/media_find`, `scripts/media_move`, extended `scripts/verify_media` folder health checks, updated Nginx configs, and `api/tests/test_media_structure.py`.

@@ -201,4 +201,15 @@ jobs:
           done
 
           (cd web && npm run test:e2e)
-          (cd web && npm run lhci)
+          (cd web && npm run test:a11y)
+          (cd web && npm run test:lighthouse)
+
+      - name: Upload accessibility and Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-and-lighthouse-reports
+          path: |
+            web/.lighthouseci
+            web/playwright-report
+          if-no-files-found: ignore

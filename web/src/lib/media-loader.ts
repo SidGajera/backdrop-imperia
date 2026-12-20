@@ -44,5 +44,5 @@ export function mediaImageLoader({ src, width }: ImageLoaderProps): string {
   if (src.startsWith("/brand/") || src.startsWith("/icons/")) {
     return src;
   }
-  return getMediaVariantUrl(src, width, "webp");
+  return getMediaVariantUrl(src, width, "avif");
 }

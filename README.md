@@ -103,6 +103,11 @@ Inside the project, outside `web/` and `api/`, gitignored (except `.gitkeep`, `R
 ## Rules that never change
 No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in git. No hardcoded URLs. No em dashes in website copy.
 
+## Accessibility and Lighthouse CI
+- Run axe WCAG 2.2 AA checks (14 routes at `390px` and `1360px`, fails on serious/critical): `cd web && npm run test:a11y`
+- Run Lighthouse CI (mobile + desktop, 3 runs each, median scores, all 4 categories >= 90, `LCP <= 2500ms`, `CLS <= 0.1`, uses Playwright Chromium automatically): `cd web && npm run test:lighthouse`
+- Reports are written to `web/.lighthouseci/{mobile,desktop}/` (gitignored). Both checks run in `infra/ci/ci.yml`.
+
 ## Admin panel
 - Lives at `/admin` (isolated Next.js route group & layout, `noindex`, disallowed in `robots.txt`, never in `sitemap.xml`).
 - Create the first owner with Argon2id password, TOTP 2FA, and 10 recovery codes:
@@ -110,6 +115,11 @@ No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in 
 - Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
 
 ## Change log
+- 2026-12-20: Verification gap closed: configured `@axe-core/playwright` (`npm run test:a11y`, 14 routes at 390px and 1360px) and `@lhci/cli` (`npm run test:lighthouse`, mobile + desktop, 3 runs each, 4 categories >= 90, Playwright Chromium auto-detection) and wired both into `infra/ci/ci.yml`. Fixed WebP brand logos (`371 KB -> 38 KB`), AVIF media loader, single-LCP `fetchPriority="high"`, `htmlLimitedBots: /.*/` for `<head>` meta tags, `/shop` sr-only `<h2>`, `/cart` + `/checkout` `min-h-[320px]` CLS stability, and `localhost:3000` LHCI origin matching `CORS_ORIGINS`.
+- 2026-12-20: Image quality rules (1.19) and Step 20: originals untouched, SSIM quality gate, AVIF then WebP then JPEG, JPEG for link previews and feeds, error standards.
+- 2026-12-20: Responsive standards (1.18) and Step 19: device matrix, automatic layout checks, visual regression.
+- 2026-12-20: Conversion standards (1.17) and Step 18: windowed pagination, 24 per page, funnel analytics, no hardcoded badges.
+- 2026-12-20: Added no blank space rules (1.16) and Step 17: products without photos are hidden, free stock only for site areas with license records.
 - 2026-12-20: Implemented Step 8 Admin Panel (4-role RBAC, Argon2id + mandatory TOTP 2FA + 10 recovery codes, session reuse detection, CSRF double-submit token, sanitized before/after audit log, 14 admin screens, multipart sharded media uploader, real MySQL & Playwright tests, `docs/ADMIN.md`).
 - 2026-12-20: Media folder rules (sharded layout, media_find, media_move, folder health checks).
 - 2026-12-20: Added runtime verification rule and Step 15 (diagnose and fix whole site, site crawl test, loaders, error pages).
