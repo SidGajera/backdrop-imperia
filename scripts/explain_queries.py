@@ -70,12 +70,14 @@ def create_bench_schema(conn) -> None:  # type: ignore[no-untyped-def]
             description TEXT,
             starting_price_paise INT NOT NULL,
             is_featured TINYINT(1) NOT NULL DEFAULT 0,
+            primary_media_id BIGINT UNSIGNED NULL,
             status ENUM('draft','published','archived') NOT NULL DEFAULT 'published',
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_prod_slug (slug),
             UNIQUE KEY uq_prod_pid (public_id),
             KEY ix_prod_status_feat_created (status, is_featured, created_at),
             KEY ix_prod_price (starting_price_paise),
+            KEY ix_prod_primary_media_id (primary_media_id),
             FULLTEXT KEY ix_prod_ft (name, short_description, description)
         ) ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
         """,
@@ -102,9 +104,10 @@ def create_bench_schema(conn) -> None:  # type: ignore[no-untyped-def]
         CREATE TABLE media_assets (
             id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
             public_id CHAR(26) NOT NULL,
-            storage_key VARCHAR(512) NOT NULL,
+            storage_key VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             checksum_sha256 CHAR(64) NOT NULL,
             UNIQUE KEY uq_ma_pid (public_id),
+            UNIQUE KEY uq_ma_storage_key (storage_key),
             UNIQUE KEY uq_ma_cs (checksum_sha256)
         ) ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
         """,
@@ -114,9 +117,9 @@ def create_bench_schema(conn) -> None:  # type: ignore[no-untyped-def]
             asset_id BIGINT UNSIGNED NOT NULL,
             variant ENUM('320w','640w','960w','1280w','1920w','poster','mp4') NOT NULL,
             format ENUM('avif','webp','mp4') NOT NULL,
-            storage_key VARCHAR(512) NOT NULL,
+            storage_key VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             UNIQUE KEY uq_mv_asset_var_fmt (asset_id, variant, format),
-            KEY ix_mv_asset_id (asset_id)
+            UNIQUE KEY uq_mv_storage_key (storage_key)
         ) ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
         """,
         """
@@ -230,7 +233,7 @@ def seed_bench_data(conn, n_products: int, n_orders: int) -> None:  # type: igno
             """
             INSERT INTO media_assets (public_id, storage_key, checksum_sha256)
             SELECT CONCAT('01MED', LPAD(id, 21, '0')),
-                   CONCAT('images/2026/12/', id, '/1280.webp'),
+                   CONCAT('products/2026-12/bd-', id, '--backdrop-', id, '--2026-12-20/derived/backdrop-', id, '-01-1280w.webp'),
                    SHA2(CONCAT('asset-', id), 256)
             FROM products
             """
@@ -238,12 +241,22 @@ def seed_bench_data(conn, n_products: int, n_orders: int) -> None:  # type: igno
     )
     conn.execute(
         text(
-            """
-            INSERT INTO media_variants (asset_id, variant, format, storage_key)
-            SELECT id, '640w', 'webp', CONCAT('images/2026/12/', id, '/640.webp') FROM media_assets
-            """
+            "UPDATE products SET primary_media_id = id"
         )
     )
+    # Seed 500,000 media variant rows (10 variants x 50,000 assets: 5 widths x 2 formats).
+    for width in ("320w", "640w", "960w", "1280w", "1920w"):
+        for fmt in ("avif", "webp"):
+            conn.execute(
+                text(
+                    f"""
+                    INSERT INTO media_variants (asset_id, variant, format, storage_key)
+                    SELECT id, '{width}', '{fmt}',
+                           CONCAT('products/2026-12/bd-', id, '--backdrop-', id, '--2026-12-20/derived/backdrop-', id, '-01-{width}.{fmt}')
+                    FROM media_assets
+                    """
+                )
+            )
     conn.execute(
         text(
             """
@@ -407,6 +420,21 @@ def main() -> int:
                 "SELECT id, action, entity_type, created_at FROM audit_log WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY) ORDER BY created_at DESC LIMIT 50",
                 False,
             ),
+            (
+                "16 Primary media via primary_media_id",
+                "SELECT p.id, p.slug, ma.storage_key FROM products p JOIN media_assets ma ON ma.id = p.primary_media_id WHERE p.status = 'published' AND p.is_featured = 1 ORDER BY p.created_at DESC LIMIT 24",
+                False,
+            ),
+            (
+                "17 Full gallery by product",
+                "SELECT pm.sort_order, ma.id, ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.asset_id WHERE pm.product_id = 25000 ORDER BY pm.sort_order ASC",
+                False,
+            ),
+            (
+                "18 Exact asset lookup by ascii_bin key",
+                "SELECT id, storage_key FROM media_variants WHERE storage_key = 'products/2026-12/bd-25000--backdrop-25000--2026-12-20/derived/backdrop-25000-01-640w.avif'",
+                False,
+            ),
         ]
 
         print("\n=== EXPLAIN & LATENCY RESULTS (max 50.0 ms, no full table scan) ===")
@@ -451,7 +479,7 @@ def main() -> int:
         for f in failures:
             print(" ", f)
         return 1
-    print("\nOK: All 15 EXPLAIN queries passed (0 full table scans, all <= 50 ms).")
+    print("\nOK: All 18 EXPLAIN queries passed (0 full table scans, all <= 50 ms).")
     return 0
 
 

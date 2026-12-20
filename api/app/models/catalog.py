@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -6,6 +7,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    Date,
     Enum,
     ForeignKey,
     Index,
@@ -94,9 +96,9 @@ class Product(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     __tablename__ = "products"
     __table_args__ = (
         Index("ix_products_slug", "slug", unique=True),
-        Index("ix_products_status", "status"),
         Index("ix_products_occasion_style", "occasion", "style"),
         Index("ix_products_status_featured_created", "status", "is_featured", "created_at"),
+        Index("ix_products_primary_media_id", "primary_media_id"),
         MYSQL_TABLE_ARGS,
     )
 
@@ -119,6 +121,15 @@ class Product(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
         Numeric(3, 2), nullable=False, default=Decimal("0.00")
     )
     order_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Denormalized primary media FK for fast list/card queries without joining product_media.
+    primary_media_id: Mapped[int | None] = mapped_column(
+        PKType,
+        ForeignKey("media_assets.id", ondelete="SET NULL", use_alter=True),
+        nullable=True,
+    )
+    # Fixed when the product's media folder is first created; renames never move folders.
+    media_folder_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    media_folder_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     seo_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     seo_description: Mapped[str | None] = mapped_column(String(320), nullable=True)
     status: Mapped[str] = mapped_column(PUBLISH_STATUS_ENUM, nullable=False, default="draft")
@@ -129,6 +140,7 @@ class Product(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     )
     media_assets: Mapped[list["MediaAsset"]] = relationship(
         back_populates="product",
+        foreign_keys="MediaAsset.product_id",
     )
     product_media_links: Mapped[list["ProductMedia"]] = relationship(
         back_populates="product",
@@ -261,7 +273,10 @@ class MediaAsset(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(MEDIA_STATUS_ENUM, nullable=False, default="pending")
 
-    product: Mapped[Product | None] = relationship(back_populates="media_assets")
+    product: Mapped[Product | None] = relationship(
+        back_populates="media_assets",
+        foreign_keys=[product_id],
+    )
     media_variants: Mapped[list["MediaVariant"]] = relationship(
         back_populates="asset",
         cascade="all, delete-orphan",
@@ -272,7 +287,6 @@ class MediaVariant(TimestampMixin, Base):
     __tablename__ = "media_variants"
     __table_args__ = (
         UniqueConstraint("asset_id", "variant", "format", name="uq_media_variant_asset_var_fmt"),
-        Index("ix_media_variants_asset_id", "asset_id"),
         MYSQL_TABLE_ARGS,
     )
 
@@ -341,3 +355,17 @@ class StoredFile(PublicIdMixin, TimestampMixin, Base):
     height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     checksum_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     status: Mapped[str] = mapped_column(STORED_FILE_STATUS_ENUM, nullable=False, default="ready")
+
+
+class MediaKeyAlias(TimestampMixin, Base):
+    """Maps old storage_keys (e.g. hash-sharded paths) to new readable keys for 301 redirects."""
+
+    __tablename__ = "media_key_aliases"
+    __table_args__ = (
+        Index("uq_media_key_aliases_old_key", "old_key", unique=True),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    old_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    new_key: Mapped[str] = mapped_column(String(255), nullable=False)

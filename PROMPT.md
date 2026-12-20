@@ -553,6 +553,7 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-20: Implemented Step 22 Readable Media Folders and Fast Media Queries (`0006_readable_media_perf`, `VARCHAR(255) ascii_bin` `storage_key`, `products.primary_media_id`, `media_folder_date`/`media_folder_name`, `media_key_aliases` 301 redirects, readable `products/2026-12/<code>--<slug>--<yyyy-mm-dd>/` layout, 7,284 files reorganized with backup outside repo, 18-query 50k/500k `explain_queries` green, `verify_media` `bad_names` & `extra_media_dirs` checks).
 - 2026-12-20: Implemented Step 20 Assets and Error Handling (`docs/ASSETS.md`, `web/src/app/manifest.ts`, `scripts/check_asset_budgets.mjs` warning check in `infra/ci/ci.yml`, RFC 9457 `application/problem+json` + `X-Request-ID` + central exception handlers + media 404 short cache & rolling spike alerts in `api/app/core/errors.py`, PII-scrubbing Sentry, `web/src/lib/error-map.ts`, `OfflineBanner`, admin media quarantine panel, API/web/Playwright error tests).
 - 2026-12-20: Replaced the hash shard media layout (1.15) with readable folders named code--name--date under month folders, exactly one /media folder, added 1.21 media database performance (ascii_bin keys, primary_media_id, explain checks) and Step 22. Step 16 layout is superseded.
 - 2026-12-20: Added 1.20 crafted SVG icon system and Step 21 (duotone brand icons for categories, trust and steps, license record, never replacing product photos).

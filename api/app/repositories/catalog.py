@@ -9,7 +9,6 @@ from app.models.catalog import (
     MediaAsset,
     Product,
     ProductCollection,
-    ProductMedia,
     ProductVariant,
 )
 from app.models.order import Review
@@ -35,11 +34,10 @@ def _normalize_size_token(raw: str) -> str:
 
 
 def _apply_filters(stmt, session: Session, params: ProductFilterParams):  # type: ignore[no-untyped-def]
-    has_media = select(ProductMedia.product_id).distinct()
     stmt = stmt.where(
         Product.status == "published",
         Product.deleted_at.is_(None),
-        Product.id.in_(has_media),
+        Product.primary_media_id.is_not(None),
     )
 
     if params.occasions:
@@ -249,6 +247,8 @@ def get_related_products(session: Session, product: Product, limit: int = 3) -> 
         )
         .where(
             Product.status == "published",
+            Product.deleted_at.is_(None),
+            Product.primary_media_id.is_not(None),
             Product.id != product.id,
         )
         .order_by(
@@ -264,5 +264,5 @@ def get_related_products(session: Session, product: Product, limit: int = 3) -> 
 def get_sorted_media(product: Product) -> list[MediaAsset]:
     return sorted(
         (m for m in product.media_assets if m.status == "ready"),
-        key=lambda m: (m.sort_order, m.id),
+        key=lambda m: (0 if m.id == product.primary_media_id else 1, m.sort_order, m.id),
     )

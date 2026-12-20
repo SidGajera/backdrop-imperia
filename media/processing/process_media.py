@@ -198,11 +198,14 @@ def process_image(
     storage: StorageAdapter,
     product_public_id: str | None = None,
     product_slug: str | None = None,
+    product_code: str | None = None,
+    folder_date: str | None = None,
+    folder_relpath: str | None = None,
     seq: int = 1,
     scope: str = "site",
     store_original: bool = True,
 ) -> dict[str, Any]:
-    _ = year_month
+    effective_date = folder_date or f"{year_month[0]}-{year_month[1]}-01"
     slug = slugify_segment(product_slug or source_path.stem)
     src_ext = source_path.suffix.lower().lstrip(".") or "jpg"
     if src_ext == "jpeg":
@@ -212,17 +215,48 @@ def process_image(
 
     def _derived_key(width_or_label: int | str, ext: str) -> str:
         if product_public_id:
-            return build_product_derived_key(product_public_id, slug, seq, width_or_label, ext)
-        return build_scoped_key(scope, slug, seq, width_or_label, ext)
+            return build_product_derived_key(
+                product_public_id,
+                slug,
+                seq,
+                width_or_label,
+                ext,
+                product_code=product_code,
+                folder_date=effective_date,
+                folder_relpath=folder_relpath,
+            )
+        return build_scoped_key(
+            scope,
+            slug,
+            seq,
+            width_or_label,
+            ext,
+            folder_date=effective_date,
+        )
 
     original_key: str | None = None
     original_bytes: bytes | None = None
     if store_original:
         original_bytes = source_path.read_bytes()
         original_key = (
-            build_product_original_key(product_public_id, slug, seq, src_ext)
+            build_product_original_key(
+                product_public_id,
+                slug,
+                seq,
+                src_ext,
+                product_code=product_code,
+                folder_date=effective_date,
+                folder_relpath=folder_relpath,
+            )
             if product_public_id
-            else build_scoped_key(scope, slug, seq, "original", src_ext)
+            else build_scoped_key(
+                scope,
+                slug,
+                seq,
+                "original",
+                src_ext,
+                folder_date=effective_date,
+            )
         )
         storage.put_bytes(original_key, original_bytes, mime_type)
 

@@ -13,20 +13,34 @@ Selected by `MEDIA_STORAGE_DRIVER` in `.env`:
 
 Note: Relative `MEDIA_LOCAL_ROOT` paths always resolve relative to the repository root so `/api` and `/media/processing` write to and serve from the exact same folder.
 
-## Key Naming
+## Key Naming (Step 22 Readable Layout, Supersedes Step 16 Hash Shards)
+
+Exactly **one** media folder exists in the project: `/media` (controlled by `MEDIA_ROOT`).
 
 ```text
-media/{type}/{yyyy}/{mm}/{asset_id}/{variant}.{ext}
+media/
+  products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/original/<slug>-<seq>.<ext>
+  products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/derived/<slug>-<seq>-<width>w.<ext>
+  collections/<slug>--<yyyy-mm-dd>/<slug>-<seq>-<width>w.<ext>
+  guides/<slug>--<yyyy-mm-dd>/<slug>-<seq>-<width>w.<ext>
+  site/<yyyy-mm>/<slug>-<seq>-<width>w.<ext>
+  videos/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/<slug>-<seq>-<variant>.<ext>
+  documents/<yyyy-mm>/<name>--<id>--<yyyy-mm-dd>.pdf
+  import/   tmp/   manifests/   processing/   storage-config/
 ```
 
 Examples:
-- `media/images/2026/12/a1b2c3d4e5f60718/320.avif`
-- `media/images/2026/12/a1b2c3d4e5f60718/1280.webp`
-- `media/images/2026/12/a1b2c3d4e5f60718/blur.webp`
-- `media/video/2026/12/f0e1d2c3b4a59687/video.mp4`
-- `media/video/2026/12/f0e1d2c3b4a59687/poster.webp`
+- `products/2026-12/bd-19--birthday-backdrop-19--2026-12-20/derived/birthday-backdrop-19-01-1280w.avif`
+- `site/2026-12/pipeline-test-01-1280w.avif`
+- `documents/2026-12/gst-invoice--bi10042--2026-12-20.pdf`
 
-`asset_id` is the first 16 hex chars of the source file's SHA-256 hash, making re-runs idempotent.
+Rules:
+- `<product_code>` strips optional `BI-` prefix and size suffix (`-5X7`), lowercased; falls back to the last 8 chars of `public_id`.
+- Slug capped at **60 characters**, lowercase hyphenated ASCII only.
+- Date is fixed in `products.media_folder_date` and folder path locked in `products.media_folder_name`, so renaming a product never moves folders.
+- Month bucket overflows at 1,000 entries into `<yyyy-mm>-02`, `<yyyy-mm>-03`, ...
+- Old hash-sharded keys remain mapped in `media_key_aliases` and resolve with **HTTP 301** in `GET /api/v1/media/files/{key}`.
+- `scripts/verify_media.py` checks missing files, orphans, checksums, `<= 1,000` entries per folder, `bad_names` (readable naming pattern), and `extra_media_dirs` (one `/media` folder only).
 
 ## Processing Pipeline (`media/processing/process_media.py`)
 

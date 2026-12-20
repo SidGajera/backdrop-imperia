@@ -9,7 +9,7 @@ Backdrop Imperia runs on native **MySQL 8.4+ (InnoDB)** with **`utf8mb4_0900_ai_
 - **Money:** integer **paise** only (`INT`, e.g., Rs. 1,299 = `129900`). Never `FLOAT` or `DOUBLE`.
 - **Statuses:** compact MySQL `ENUM` types (for example `draft`/`published`/`archived`, `active`/`inactive`, `pending`/`processing`/`ready`/`failed`), never unconstrained free text.
 - **Lookups:** normalized `occasions` and `styles` lookup tables linked via `product_occasions` and `product_styles` join tables with indexed foreign keys.
-- **Media separation:** **zero** full URLs stored in MySQL. `stored_files`, `media_assets`, `media_variants`, and `product_media` store validated lowercase relative `storage_key` values only (max 255 chars, enforced by `api/app/core/storage_keys.py`). Every physical file has its own row in `stored_files` reconciled via `scripts/verify_media.py`. Full URLs are built exclusively in `api/app/core/urls.py` and `web/src/lib/urls.ts`.
+- **Media separation & performance (`0006_readable_media_perf`, `PROMPT.md` 1.21):** **zero** full URLs stored in MySQL. `stored_files.storage_key`, `media_assets.storage_key`, `media_variants.storage_key`, and `media_key_aliases.{old_key,new_key}` use **`VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin`** for compact, fast exact lookups. `products.primary_media_id` (`FK -> media_assets.id`, indexed) lets listing pages fetch card images without joining `product_media`; `products.media_folder_date` and `products.media_folder_name` lock each product's readable folder. Redundant indexes (`ix_media_variants_asset_id`, `ix_products_status`) were removed. Old hash-sharded paths are kept in `media_key_aliases` for HTTP 301 redirects.
 - **Pagination:** keyset pagination (`WHERE id < last_id ORDER BY id DESC LIMIT n`) for admin orders and audit logs; offset pagination capped at `page <= 100` for storefront shop browsing.
 - **Denormalized counters:** `products.review_count`, `products.rating_average`, and `products.order_count` updated by `python -m app.tasks.refresh_counters`.
 - **Connection pooling:** SQLAlchemy pool defaults (`DB_POOL_SIZE=10`, `DB_MAX_OVERFLOW=20`, `DB_POOL_TIMEOUT=30`, `DB_POOL_RECYCLE=1800`, `pool_pre_ping=True`).
@@ -62,8 +62,8 @@ Include [my-staging.cnf](file:///c:/Users/Apple/Downloads/backdrop-imperia/infra
   3. Add `DATABASE_READ_URL` to `api/app/core/config.py` and route read-only catalog queries (`GET /products`, `GET /collections`, XML feeds) to a dedicated SQLAlchemy read engine while keeping checkout, cart, orders, and admin writes on the primary engine.
 
 ## 6. EXPLAIN Performance Gate
-Run the 50,000-product / 500,000-order benchmark:
+Run the 50,000-product / 500,000-media-row / 500,000-order benchmark:
 ```bash
 api/.venv/bin/python scripts/explain_queries.py
 ```
-Fails if any of the 15 critical queries performs a full table scan (`type = ALL`) or takes more than 50 ms.
+Fails if any of the 18 critical queries (including `primary_media_id` list lookup, full gallery lookup, and `ascii_bin` `storage_key` lookup) performs a full table scan (`type = ALL`) or takes more than 50 ms.

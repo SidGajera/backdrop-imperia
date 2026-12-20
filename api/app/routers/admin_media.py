@@ -27,6 +27,11 @@ from sqlalchemy.orm import Session
 from app.core.config import REPO_ROOT, get_settings
 from app.core.database import get_db
 from app.core.errors import get_alert_summary
+from app.core.media_paths import (
+    build_product_folder_relpath,
+    extract_product_code,
+    normalize_folder_date,
+)
 from app.core.ulid import generate_ulid
 from app.core.urls import media_url
 from app.integrations.clamav import MalwareDetectedError, scan_bytes_with_clamav
@@ -231,6 +236,30 @@ async def admin_upload_media_file(
 
         storage = get_storage_adapter()
         now = datetime.now(UTC)
+        folder_date_str: str | None = None
+        folder_relpath: str | None = None
+        product_code_str: str | None = None
+        if product is not None:
+            folder_date_str = normalize_folder_date(
+                product.media_folder_date or product.created_at or now
+            )
+            if product.media_folder_name:
+                folder_relpath = product.media_folder_name
+            else:
+                first_sku = product.variants[0].sku if product.variants else None
+                product_code_str = extract_product_code(
+                    first_sku, product.name, product.public_id
+                )
+                folder_relpath = build_product_folder_relpath(
+                    product_code=product_code_str,
+                    slug=product.slug,
+                    folder_date=folder_date_str,
+                )
+                product.media_folder_date = datetime.strptime(
+                    folder_date_str, "%Y-%m-%d"
+                ).date()
+                product.media_folder_name = folder_relpath
+                db.commit()
         asset_id_tok = process_media.sha256_prefix(tmp_src, length=16)
         manifest = process_media.process_image(
             source_path=tmp_src,
@@ -241,6 +270,9 @@ async def admin_upload_media_file(
             storage=storage,
             product_public_id=product.public_id if product else None,
             product_slug=(product.slug if product else Path(file.filename or "upload").stem),
+            product_code=product_code_str,
+            folder_date=folder_date_str or now.strftime("%Y-%m-%d"),
+            folder_relpath=folder_relpath,
             seq=seq,
             scope=clean_scope,
             store_original=True,
@@ -287,7 +319,8 @@ async def admin_upload_media_file(
             existing_sf.checksum_sha256 = sf["checksum"]
             existing_sf.status = "ready"
 
-    if product is not None and is_primary:
+    if product is not None and (is_primary or product.primary_media_id is None):
+        product.primary_media_id = asset.id
         links = list(
             db.scalars(select(ProductMedia).where(ProductMedia.product_id == product.id)).all()
         )

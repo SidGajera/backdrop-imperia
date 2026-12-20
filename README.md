@@ -100,6 +100,7 @@ Lives at /admin (isolated Next.js route group & layout, noindex, disallowed in r
 Create the first owner with Argon2id password, TOTP 2FA, and 10 recovery codes: api/.venv/bin/python scripts/create_owner.py --email owner@example.com --name "Store Owner"
 Full permission matrix, screens, and recovery guide: docs/ADMIN.md.
 Change log
+2026-12-20: Implemented Step 22 Readable Media Folders and Fast Media Queries (`0006_readable_media_perf`, `ascii_bin` `VARCHAR(255)` `storage_key`, `products.primary_media_id`, `media_folder_date`/`media_folder_name`, `media_key_aliases` HTTP 301 redirects, `products/2026-12/<code>--<slug>--<yyyy-mm-dd>/` reorganization of 7,284 files, legacy backup moved outside repo, 18-query 50k/500k `explain_queries` pass, `verify_media` `bad_names` and `extra_media_dirs` checks).
 2026-12-20: Implemented Step 20 Assets and Error Handling (docs/ASSETS.md, web/src/app/manifest.ts, scripts/check_asset_budgets.mjs warning check in CI, RFC 9457 application/problem+json + X-Request-ID + rolling 5xx/media-404 alerts, PII-scrubbing Sentry, web/src/lib/error-map.ts, OfflineBanner, admin quarantine panel, API/web/Playwright error tests).
 2026-12-20: Media folders now use readable names (code--name--date) grouped by month, one /media folder only, media query performance rules (Step 22).
 2026-12-20: Crafted icon system (1.20, Step 21): duotone SVG icons, license record, sprite build.

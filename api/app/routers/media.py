@@ -3,15 +3,17 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.media_paths import ALLOWED_MEDIA_EXTENSIONS
+from app.core.urls import media_url
 from app.integrations.clamav import MalwareDetectedError, scan_bytes_with_clamav
 from app.integrations.storage import LocalStorageAdapter, StorageError, get_storage_adapter
-from app.models.catalog import MediaAsset
+from app.models.catalog import MediaAsset, MediaKeyAlias
 from app.repositories.media import (
     get_media_asset_by_id,
     list_media_assets,
@@ -177,9 +179,12 @@ def get_media_asset(
     return _to_asset_response(asset)
 
 
-@router.get("/files/{object_key:path}")
-@router.head("/files/{object_key:path}", include_in_schema=False)
-def serve_local_media(object_key: str) -> FileResponse:
+@router.get("/files/{object_key:path}", response_model=None)
+@router.head("/files/{object_key:path}", include_in_schema=False, response_model=None)
+def serve_local_media(
+    object_key: str,
+    db: Session = Depends(get_db),  # noqa: B008
+) -> FileResponse | RedirectResponse:
     """Serve files from local media storage in dev when MEDIA_STORAGE_DRIVER=local."""
     adapter = get_storage_adapter()
     if not isinstance(adapter, LocalStorageAdapter):
@@ -200,6 +205,16 @@ def serve_local_media(object_key: str) -> FileResponse:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="File type not allowed.")
 
     if not path.is_file():
+        # Follow 301 alias for moved/reorganized keys (e.g. old hash-sharded paths).
+        alias_new_key = db.scalar(
+            select(MediaKeyAlias.new_key).where(MediaKeyAlias.old_key == object_key.lower())
+        )
+        if alias_new_key:
+            return RedirectResponse(
+                url=media_url(alias_new_key),
+                status_code=status.HTTP_301_MOVED_PERMANENTLY,
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found.")
 
     guessed_type, _ = mimetypes.guess_type(path.name)

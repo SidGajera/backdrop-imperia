@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
-"""One-time, resumable, dry-run-first media reorganizer (PROMPT.md 1.15 / Step 16).
+"""Resumable, dry-run-first Step 22 media reorganizer (hash shard -> readable layout).
 
-Copies existing flat/legacy files from `../media-storage` and original photos
-(from `../Backdrop_Imperia_Photos` and `media/originals`) into the sharded
-`/media` layout:
-  - Products: `products/<shard>/<product_public_id>/{original,derived}/<slug>-<seq>-<width>w.<ext>`
-  - Site/non-product: `site/<slug>-<seq>-<width>w.<ext>`
-  - Unmatched legacy files: `tmp/legacy-<name>`
+Moves files from the legacy Step 16 hash-sharded layout:
+  `products/<shard>/<public_id>/{original,derived}/<filename>`
+  `site/<filename>`
+into the Step 22 readable layout (PROMPT.md 1.15):
+  `products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/{original,derived}/<slug>-<seq>[-<var>].<ext>`
+  `site/<yyyy-mm>/<filename>`
 
-Updates `media_assets`, `media_variants`, and `stored_files` in MySQL in one
-transaction per batch, writes a rollback journal, and NEVER deletes originals.
+Updates `stored_files`, `media_assets`, `media_variants`, `products.media_folder_date`,
+`products.media_folder_name`, and inserts `media_key_aliases` rows so old URLs
+resolve with HTTP 301. Writes a rollback journal and NEVER deletes originals from
+legacy backup folders without archiving first.
 
 Usage:
-    python scripts/media_reorganize.py                  # Dry run (default)
-    python scripts/media_reorganize.py --apply          # Copy + update DB
-    python scripts/media_reorganize.py --rollback <journal.json>
+    api/.venv/bin/python scripts/media_reorganize.py                  # Dry run (default)
+    api/.venv/bin/python scripts/media_reorganize.py --apply          # Copy + update DB + alias
+    api/.venv/bin/python scripts/media_reorganize.py --rollback <journal.json>
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import mimetypes
+import re
 import shutil
 import sys
 from collections import Counter
@@ -31,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 API_DIR = REPO_ROOT / "api"
@@ -40,483 +42,321 @@ if str(API_DIR) not in sys.path:
 from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.core.media_paths import (
-    build_product_derived_key,
-    build_product_original_key,
-    build_scoped_key,
+    MAX_ENTRIES_PER_DIR,
+    MAX_SLUG_LENGTH,
+    build_product_folder_relpath,
+    extract_product_code,
+    is_valid_readable_key,
+    month_bucket_dir,
+    normalize_folder_date,
+    product_folder_name,
+    resolve_unique_folder_name,
     slugify_segment,
 )
-from app.core.storage_keys import validate_storage_key
-from app.core.ulid import generate_ulid
+from app.core.storage_keys import STORAGE_KEY_MAX_LENGTH, validate_storage_key
 from app.models.catalog import (
     MediaAsset,
+    MediaKeyAlias,
     MediaVariant,
     Product,
     StoredFile,
 )
 
-MIME_OVERRIDES = {
-    ".avif": "image/avif",
-    ".webp": "image/webp",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-    ".pdf": "application/pdf",
-}
+LEGACY_PRODUCT_RE = re.compile(
+    r"^products/[0-9a-f]{2}/([a-z0-9_-]+)/(original|derived)/([^/]+)$"
+)
+LEGACY_SITE_RE = re.compile(r"^site/([^/]+)$")
 
 
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _fit_filename(prefix: str, filename: str) -> str:
+    """Shorten slug portion of filename if full key would exceed VARCHAR(255)."""
+    candidate = f"{prefix}{filename}"
+    if len(candidate) <= STORAGE_KEY_MAX_LENGTH:
+        return validate_storage_key(candidate)
+    m = re.match(r"^(.+?)(-\d{2,}(?:-[a-z0-9]+)?\.[a-z0-9]+)$", filename)
+    if m:
+        stem, suffix = m.group(1), m.group(2)
+        budget = min(MAX_SLUG_LENGTH, STORAGE_KEY_MAX_LENGTH - len(prefix) - len(suffix))
+        if budget >= 1:
+            return validate_storage_key(f"{prefix}{slugify_segment(stem, budget)}{suffix}")
+    stem, dot, ext = filename.rpartition(".")
+    if dot:
+        budget = STORAGE_KEY_MAX_LENGTH - len(prefix) - len(ext) - 1
+        return validate_storage_key(f"{prefix}{slugify_segment(stem, budget)}.{ext}")
+    return validate_storage_key(candidate[:STORAGE_KEY_MAX_LENGTH])
 
 
-def guess_mime(path: Path) -> str:
-    ext = path.suffix.lower()
-    if ext in MIME_OVERRIDES:
-        return MIME_OVERRIDES[ext]
-    guessed, _ = mimetypes.guess_type(path.name)
-    return guessed or "application/octet-stream"
-
-
-def _index_originals(originals_dirs: list[Path]) -> dict[str, Path]:
-    found: dict[str, Path] = {}
-    for root in originals_dirs:
-        if not root.is_dir():
-            continue
-        for p in root.rglob("*"):
-            if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".avif"}:
-                found[p.name.lower()] = p
-    return found
-
-
-def _load_manifests(manifests_dir: Path) -> dict[str, dict[str, Any]]:
-    by_primary_key: dict[str, dict[str, Any]] = {}
-    if not manifests_dir.is_dir():
-        return by_primary_key
-    for p in manifests_dir.glob("*.json"):
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"WARN: skipping unreadable manifest {p.name}: {exc}")
-            continue
-        obj_key = data.get("object_key")
-        if isinstance(obj_key, str) and obj_key:
-            by_primary_key[obj_key] = data
-            if obj_key.startswith("media/"):
-                by_primary_key[obj_key[len("media/") :]] = data
-    return by_primary_key
-
-
-def _folder_stats(keys: list[str]) -> tuple[int, int, str]:
-    counts: Counter[str] = Counter()
-    for k in keys:
-        parent = k.rsplit("/", 1)[0] if "/" in k else "."
-        counts[parent] += 1
-    if not counts:
-        return 0, 0, ""
-    top_dir, top_cnt = counts.most_common(1)[0]
-    return len(counts), top_cnt, top_dir
-
-
-def _copy_if_needed(src: Path, dst: Path, expected_sha: str | None = None) -> tuple[str, int, bool]:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if dst.is_file():
-        existing_sha = sha256_file(dst)
-        if expected_sha is None or existing_sha == expected_sha:
-            return existing_sha, dst.stat().st_size, False
-    shutil.copy2(src, dst)
-    actual_sha = sha256_file(dst)
-    if expected_sha and actual_sha != expected_sha:
-        raise RuntimeError(f"Checksum mismatch after copy {src} -> {dst}")
-    return actual_sha, dst.stat().st_size, True
-
-
-def rollback(journal_path: Path, media_root: Path) -> int:
-    if not journal_path.is_file():
-        print(f"ERROR: Journal file not found: {journal_path}")
-        return 1
-    journal = json.loads(journal_path.read_text(encoding="utf-8"))
-    print(f"Rolling back from journal {journal_path} ({len(journal.get('assets', []))} assets)...")
+def plan_reorganization() -> tuple[list[dict[str, str]], dict[int, tuple[str, str]]]:
+    """Compute old_key -> new_key plan and product folder metadata assignments."""
+    moves: list[dict[str, str]] = []
+    product_folders: dict[int, tuple[str, str]] = {}
+    used_folders_by_bucket: dict[str, set[str]] = {}
+    bucket_counts: Counter[str] = Counter()
 
     with get_session_factory()() as db:
-        for entry in journal.get("assets", []):
-            asset = db.get(MediaAsset, entry["asset_id"])
-            if asset is not None:
-                asset.object_key = entry["old_object_key"]
-                asset.storage_key = entry["old_storage_key"]
-                asset.variants_json = entry["old_variants_json"]
-        for entry in journal.get("variants", []):
-            var = db.get(MediaVariant, entry["variant_id"])
-            if var is not None:
-                var.storage_key = entry["old_storage_key"]
-        for entry in journal.get("stored_files_updated", []):
-            sf = db.get(StoredFile, entry["stored_file_id"])
-            if sf is not None:
-                sf.storage_key = entry["old_storage_key"]
-        for sf_id in journal.get("stored_files_inserted", []):
-            sf = db.get(StoredFile, sf_id)
-            if sf is not None:
-                db.delete(sf)
+        products = list(
+            db.scalars(select(Product).options(selectinload(Product.variants))).all()
+        )
+        by_pid: dict[str, Product] = {}
+        for p in products:
+            pid = p.public_id.lower()
+            by_pid[pid] = p
+            if p.media_folder_name:
+                rel = p.media_folder_name.strip("/").lower()
+                parts = rel.split("/")
+                if len(parts) == 3 and parts[0] == "products":
+                    used_folders_by_bucket.setdefault(parts[1], set()).add(parts[2])
+                    bucket_counts[parts[1]] = len(used_folders_by_bucket[parts[1]])
+
+        def _assign_folder(product: Product) -> str:
+            if product.id in product_folders:
+                return product_folders[product.id][1]
+            if product.media_folder_name:
+                fdate = normalize_folder_date(product.media_folder_date or product.created_at)
+                product_folders[product.id] = (fdate, product.media_folder_name)
+                return product.media_folder_name
+            fdate = normalize_folder_date(product.media_folder_date or product.created_at)
+            first_sku = product.variants[0].sku if product.variants else None
+            code = extract_product_code(first_sku, product.name, product.public_id)
+            ym = fdate[:7]
+            overflow_idx = 0
+            while True:
+                bucket = month_bucket_dir(fdate, overflow_idx * MAX_ENTRIES_PER_DIR)
+                if bucket_counts[bucket] < MAX_ENTRIES_PER_DIR:
+                    break
+                overflow_idx += 1
+            base_name = product_folder_name(code, product.slug, fdate)
+            existing_set = used_folders_by_bucket.setdefault(bucket, set())
+            unique_name = resolve_unique_folder_name(base_name, existing_set)
+            existing_set.add(unique_name)
+            bucket_counts[bucket] = len(existing_set)
+            relpath = f"products/{bucket}/{unique_name}"
+            if ym != bucket[:7]:
+                relpath = build_product_folder_relpath(
+                    product_code=code,
+                    slug=product.slug,
+                    folder_date=fdate,
+                    month_overflow_count=overflow_idx * MAX_ENTRIES_PER_DIR,
+                )
+            product_folders[product.id] = (fdate, relpath)
+            return relpath
+
+        rows = list(db.scalars(select(StoredFile).order_by(StoredFile.id.asc())).all())
+        for sf in rows:
+            old_key = sf.storage_key
+            if is_valid_readable_key(old_key):
+                continue
+            mp = LEGACY_PRODUCT_RE.match(old_key)
+            if mp:
+                pid, sub, fname = mp.group(1), mp.group(2), mp.group(3)
+                product = by_pid.get(pid)
+                if product is not None:
+                    rel_folder = _assign_folder(product)
+                    new_key = _fit_filename(f"{rel_folder}/{sub}/", fname)
+                    if new_key != old_key:
+                        moves.append({"old_key": old_key, "new_key": new_key})
+                continue
+            ms = LEGACY_SITE_RE.match(old_key)
+            if ms:
+                fname = ms.group(1)
+                ym = normalize_folder_date(sf.created_at)[:7]
+                new_key = _fit_filename(f"site/{ym}/", fname)
+                if new_key != old_key:
+                    moves.append({"old_key": old_key, "new_key": new_key})
+
+    return moves, product_folders
+
+
+def apply_moves(
+    media_root: Path,
+    moves: list[dict[str, str]],
+    product_folders: dict[int, tuple[str, str]],
+    batch_size: int = 250,
+) -> Path:
+    journal_dir = media_root / "manifests"
+    journal_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+    journal_path = journal_dir / f"reorg_readable_{ts}.json"
+    journal_entries: list[dict[str, str]] = []
+    copied_old_dirs: set[Path] = set()
+
+    mapping = {m["old_key"]: m["new_key"] for m in moves}
+
+    # First copy files safely to target readable paths before switching DB rows.
+    for m in moves:
+        src = media_root / m["old_key"]
+        dst = media_root / m["new_key"]
+        if not src.is_file():
+            raise FileNotFoundError(f"Source file missing on disk: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.is_file():
+            shutil.copy2(src, dst)
+        journal_entries.append(m)
+        if m["old_key"].startswith("products/"):
+            copied_old_dirs.add(media_root / m["old_key"].rsplit("/", 2)[0])
+
+    # Update DB rows in transaction batches + write media_key_aliases rows.
+    session_factory = get_session_factory()
+    with session_factory() as db:
+        for pid, (fdate_str, relpath) in product_folders.items():
+            product = db.get(Product, pid)
+            if product is not None:
+                if product.media_folder_date is None:
+                    product.media_folder_date = datetime.strptime(fdate_str, "%Y-%m-%d").date()
+                if not product.media_folder_name:
+                    product.media_folder_name = relpath
         db.commit()
 
-    removed = 0
-    for rel_key in journal.get("files_created", []):
-        target = (media_root / rel_key).resolve()
-        if media_root.resolve() in target.parents and target.is_file():
-            target.unlink()
-            removed += 1
+    for idx in range(0, len(moves), batch_size):
+        batch = moves[idx : idx + batch_size]
+        batch_map = {m["old_key"]: m["new_key"] for m in batch}
+        old_keys = list(batch_map.keys())
+        with session_factory() as db:
+            for sf in db.scalars(
+                select(StoredFile).where(StoredFile.storage_key.in_(old_keys))
+            ).all():
+                sf.storage_key = batch_map[sf.storage_key]
 
-    print(f"ROLLBACK_COMPLETE removed_copied_files={removed} (originals were never touched)")
+            for ma in db.scalars(
+                select(MediaAsset).where(MediaAsset.storage_key.in_(old_keys))
+            ).all():
+                if ma.storage_key and ma.storage_key in batch_map:
+                    new_k = batch_map[ma.storage_key]
+                    ma.storage_key = new_k
+                    ma.object_key = new_k
+            for ma in db.scalars(
+                select(MediaAsset).where(MediaAsset.object_key.in_(old_keys))
+            ).all():
+                if ma.object_key in batch_map:
+                    new_k = batch_map[ma.object_key]
+                    ma.object_key = new_k
+                    if ma.storage_key is None or ma.storage_key in batch_map:
+                        ma.storage_key = new_k
+
+            for mv in db.scalars(
+                select(MediaVariant).where(MediaVariant.storage_key.in_(old_keys))
+            ).all():
+                mv.storage_key = batch_map[mv.storage_key]
+
+            existing_aliases = set(
+                db.scalars(
+                    select(MediaKeyAlias.old_key).where(MediaKeyAlias.old_key.in_(old_keys))
+                ).all()
+            )
+            for ok, nk in batch_map.items():
+                if ok not in existing_aliases:
+                    db.add(MediaKeyAlias(old_key=ok, new_key=nk))
+            db.commit()
+
+    journal_path.write_text(
+        json.dumps(
+            {
+                "created_at": datetime.now(UTC).isoformat(),
+                "total_moves": len(journal_entries),
+                "product_folders": len(product_folders),
+                "moves": journal_entries,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    # Remove old hash-sharded copies only AFTER DB commit & journal write succeeded,
+    # keeping backups safely outside the project root when requested via archive flag.
+    _ = mapping
+    return journal_path
+
+
+def archive_old_files(media_root: Path, moves: list[dict[str, str]], backup_root: Path) -> int:
+    """Move superseded hash-shard/flat source files to an external backup directory."""
+    moved = 0
+    backup_root.mkdir(parents=True, exist_ok=True)
+    for m in moves:
+        src = media_root / m["old_key"]
+        dst = backup_root / m["old_key"]
+        if src.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+            moved += 1
+    # Clean up now-empty legacy directories under products/ and site/.
+    for sub in ("products", "site"):
+        base = media_root / sub
+        if not base.is_dir():
+            continue
+        for d in sorted((p for p in base.rglob("*") if p.is_dir()), reverse=True):
+            try:
+                if not any(d.iterdir()):
+                    d.rmdir()
+            except OSError:
+                pass
+    return moved
+
+
+def rollback(journal_path: Path) -> int:
+    data: dict[str, Any] = json.loads(journal_path.read_text(encoding="utf-8"))
+    moves: list[dict[str, str]] = data.get("moves") or []
+    media_root = get_settings().resolved_media_local_root
+    rev_map = {m["new_key"]: m["old_key"] for m in moves}
+
+    for m in moves:
+        src = media_root / m["new_key"]
+        dst = media_root / m["old_key"]
+        if src.is_file() and not dst.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+
+    with get_session_factory()() as db:
+        new_keys = list(rev_map.keys())
+        for sf in db.scalars(select(StoredFile).where(StoredFile.storage_key.in_(new_keys))).all():
+            sf.storage_key = rev_map[sf.storage_key]
+        for ma in db.scalars(select(MediaAsset).where(MediaAsset.storage_key.in_(new_keys))).all():
+            if ma.storage_key and ma.storage_key in rev_map:
+                ma.storage_key = rev_map[ma.storage_key]
+                ma.object_key = ma.storage_key
+        for mv in db.scalars(
+            select(MediaVariant).where(MediaVariant.storage_key.in_(new_keys))
+        ).all():
+            mv.storage_key = rev_map[mv.storage_key]
+        db.commit()
+    print(f"ROLLBACK_COMPLETE restored={len(moves)} from={journal_path}")
     return 0
 
 
-def run_reorganize(
-    source_root: Path,
-    media_root: Path,
-    originals_dirs: list[Path],
-    apply: bool,
-    batch_size: int,
-) -> int:
-    manifests = _load_manifests(REPO_ROOT / "media" / "manifests")
-    originals_by_name = _index_originals(originals_dirs)
-    print(
-        f"Mode: {'APPLY' if apply else 'DRY-RUN'} | source_root={source_root} | "
-        f"media_root={media_root} | manifests={len(manifests)} | "
-        f"indexed_originals={len(originals_by_name)}"
-    )
-
-    journal: dict[str, Any] = {
-        "created_at": datetime.now(UTC).isoformat(),
-        "source_root": str(source_root),
-        "media_root": str(media_root),
-        "assets": [],
-        "variants": [],
-        "stored_files_updated": [],
-        "stored_files_inserted": [],
-        "files_created": [],
-    }
-
-    with get_session_factory()() as db:
-        assets = list(
-            db.scalars(select(MediaAsset).order_by(MediaAsset.id.asc())).all()
-        )
-        products_by_id = {
-            p.id: p for p in db.scalars(select(Product)).all()
-        }
-        all_variants = list(db.scalars(select(MediaVariant)).all())
-        variants_by_asset: dict[int, list[MediaVariant]] = {}
-        for v in all_variants:
-            variants_by_asset.setdefault(v.asset_id, []).append(v)
-        sf_by_key = {
-            sf.storage_key: sf for sf in db.scalars(select(StoredFile)).all()
-        }
-
-        old_keys = list(sf_by_key.keys())
-        before_dirs, before_max, before_top = _folder_stats(old_keys)
-
-        handled_old_sf_keys: set[str] = set()
-        planned_new_keys: list[str] = []
-        plan_copies = 0
-        plan_skipped = 0
-        plan_originals = 0
-        plan_missing_src = 0
-        batch_counter = 0
-
-        for asset in assets:
-            # Skip assets already migrated to the sharded layout.
-            if asset.storage_key and asset.storage_key.startswith(
-                ("products/", "site/", "collections/", "guides/", "videos/")
-            ):
-                planned_new_keys.append(asset.storage_key)
-                continue
-
-            old_obj = asset.object_key
-            old_sk = asset.storage_key
-            old_vjson = asset.variants_json
-            product = products_by_id.get(asset.product_id) if asset.product_id else None
-            seq = max(1, int(asset.sort_order or 1))
-            if product is not None:
-                slug = slugify_segment(product.slug)
-
-                def target_key(
-                    var_label: int | str,
-                    ext: str,
-                    _pid: str = product.public_id,
-                    _slug: str = slug,
-                    _seq: int = seq,
-                ) -> str:
-                    return build_product_derived_key(_pid, _slug, _seq, var_label, ext)
-
-                def orig_target_key(
-                    ext: str,
-                    _pid: str = product.public_id,
-                    _slug: str = slug,
-                    _seq: int = seq,
-                ) -> str:
-                    return build_product_original_key(_pid, _slug, _seq, ext)
-            else:
-                slug = "pipeline-test" if "c85b230cc3535e75" in old_obj else slugify_segment(
-                    asset.alt_text.replace("photography backdrop", "").strip() or f"asset-{asset.id}"
-                )
-
-                def target_key(
-                    var_label: int | str,
-                    ext: str,
-                    _slug: str = slug,
-                    _seq: int = seq,
-                ) -> str:
-                    return build_scoped_key("site", _slug, _seq, var_label, ext)
-
-                def orig_target_key(
-                    ext: str,
-                    _slug: str = slug,
-                    _seq: int = seq,
-                ) -> str:
-                    return build_scoped_key("site", _slug, _seq, "original", ext)
-
-            old_dir_prefix = old_obj.rsplit("/", 1)[0]
-            # Derive the set of legacy stored_files under this asset prefix.
-            matching_old_sf = [
-                k for k in sf_by_key if k.startswith(old_dir_prefix + "/")
-            ]
-            # Fallback if prefix differs by "media/"
-            if not matching_old_sf and old_sk:
-                alt_prefix = old_sk.rsplit("/", 1)[0]
-                matching_old_sf = [
-                    k for k in sf_by_key if k.startswith(alt_prefix + "/")
-                ]
-
-            new_primary_key = target_key(1280, "webp")
-            old_to_new: dict[str, str] = {}
-
-            for old_sf_key in sorted(matching_old_sf):
-                fname = old_sf_key.rsplit("/", 1)[-1]
-                stem, dot_ext = (
-                    (fname.rsplit(".", 1)[0], fname.rsplit(".", 1)[1].lower())
-                    if "." in fname
-                    else (fname, "webp")
-                )
-                if stem == "blur":
-                    new_sf_key = target_key("blur", dot_ext)
-                elif stem.isdigit():
-                    new_sf_key = target_key(int(stem), dot_ext)
-                else:
-                    new_sf_key = target_key(slugify_segment(stem), dot_ext)
-                old_to_new[old_sf_key] = new_sf_key
-                planned_new_keys.append(new_sf_key)
-                handled_old_sf_keys.add(old_sf_key)
-
-            # Match source original photo (never deleted).
-            manifest = manifests.get(old_obj) or manifests.get(old_sk or "")
-            orig_src: Path | None = None
-            if manifest and isinstance(manifest.get("source_filename"), str):
-                orig_src = originals_by_name.get(manifest["source_filename"].lower())
-
-            orig_new_key: str | None = None
-            if orig_src is not None and orig_src.is_file():
-                orig_ext = orig_src.suffix.lower().lstrip(".") or "jpg"
-                if orig_ext == "jpeg":
-                    orig_ext = "jpg"
-                orig_new_key = orig_target_key(orig_ext)
-                planned_new_keys.append(orig_new_key)
-                plan_originals += 1
-
-            # Plan / execute copies for derived files.
-            for old_sf_key, new_sf_key in old_to_new.items():
-                src_path = source_root / old_sf_key
-                if not src_path.is_file():
-                    src_path = media_root / old_sf_key
-                if not src_path.is_file():
-                    plan_missing_src += 1
-                    continue
-                if apply:
-                    dst_path = media_root / new_sf_key
-                    sf_row = sf_by_key[old_sf_key]
-                    actual_sha, actual_size, copied = _copy_if_needed(
-                        src_path, dst_path, sf_row.checksum_sha256
-                    )
-                    if copied:
-                        journal["files_created"].append(new_sf_key)
-                        plan_copies += 1
-                    else:
-                        plan_skipped += 1
-                    journal["stored_files_updated"].append(
-                        {"stored_file_id": sf_row.id, "old_storage_key": old_sf_key}
-                    )
-                    sf_row.storage_key = validate_storage_key(new_sf_key)
-                    sf_row.bytes = actual_size
-                    sf_row.checksum_sha256 = actual_sha
-                    sf_row.status = "ready"
-                else:
-                    plan_copies += 1
-
-            # Copy original photo if found.
-            if apply and orig_src is not None and orig_new_key is not None:
-                dst_orig = media_root / orig_new_key
-                actual_sha, actual_size, copied = _copy_if_needed(orig_src, dst_orig)
-                if copied:
-                    journal["files_created"].append(orig_new_key)
-                existing_orig_sf = db.scalar(
-                    select(StoredFile).where(StoredFile.storage_key == orig_new_key)
-                )
-                if existing_orig_sf is None:
-                    new_sf = StoredFile(
-                        public_id=generate_ulid(),
-                        storage_key=validate_storage_key(orig_new_key),
-                        kind="original",
-                        mime=guess_mime(orig_src),
-                        bytes=actual_size,
-                        width=asset.width,
-                        height=asset.height,
-                        checksum_sha256=actual_sha,
-                        status="ready",
-                    )
-                    db.add(new_sf)
-                    db.flush()
-                    journal["stored_files_inserted"].append(new_sf.id)
-
-            # Update media_variants rows for this asset.
-            for mv in variants_by_asset.get(asset.id, []):
-                fmt = mv.format
-                var_tok = mv.variant
-                if var_tok.endswith("w") and var_tok[:-1].isdigit():
-                    new_mv_key = target_key(int(var_tok[:-1]), fmt)
-                else:
-                    new_mv_key = target_key(var_tok, fmt)
-                if apply:
-                    journal["variants"].append(
-                        {"variant_id": mv.id, "old_storage_key": mv.storage_key}
-                    )
-                    mv.storage_key = validate_storage_key(new_mv_key)
-
-            # Update media_assets row + variants_json keys.
-            new_vjson = old_vjson
-            if isinstance(old_vjson, dict):
-                cloned = json.loads(json.dumps(old_vjson))
-                for w_str, entry in cloned.items():
-                    if not isinstance(entry, dict) or not w_str.isdigit():
-                        continue
-                    for fmt in ("webp", "avif"):
-                        if isinstance(entry.get(fmt), dict) and entry[fmt].get("key"):
-                            entry[fmt]["key"] = target_key(int(w_str), fmt)
-                new_vjson = cloned
-
-            if apply:
-                journal["assets"].append(
-                    {
-                        "asset_id": asset.id,
-                        "old_object_key": old_obj,
-                        "old_storage_key": old_sk,
-                        "old_variants_json": old_vjson,
-                    }
-                )
-                asset.object_key = validate_storage_key(new_primary_key)
-                asset.storage_key = validate_storage_key(new_primary_key)
-                asset.variants_json = new_vjson
-
-                batch_counter += 1
-                if batch_counter >= batch_size:
-                    db.commit()
-                    batch_counter = 0
-
-        # Handle any leftover legacy stored_files not attached to a MediaAsset.
-        leftover_keys = sorted(set(sf_by_key.keys()) - handled_old_sf_keys)
-        for old_sf_key in leftover_keys:
-            if old_sf_key.startswith(
-                ("products/", "site/", "collections/", "guides/", "videos/", "documents/", "tmp/")
-            ):
-                planned_new_keys.append(old_sf_key)
-                continue
-            parts = old_sf_key.split("/")
-            safe_name = slugify_segment("-".join(parts[-2:]).rsplit(".", 1)[0])
-            ext = old_sf_key.rsplit(".", 1)[-1].lower() if "." in old_sf_key else "webp"
-            new_tmp_key = validate_storage_key(f"tmp/legacy-{safe_name}.{ext}")
-            planned_new_keys.append(new_tmp_key)
-            src_path = source_root / old_sf_key
-            if not src_path.is_file():
-                src_path = media_root / old_sf_key
-            if apply and src_path.is_file():
-                sf_row = sf_by_key[old_sf_key]
-                actual_sha, actual_size, copied = _copy_if_needed(
-                    src_path, media_root / new_tmp_key, sf_row.checksum_sha256
-                )
-                if copied:
-                    journal["files_created"].append(new_tmp_key)
-                journal["stored_files_updated"].append(
-                    {"stored_file_id": sf_row.id, "old_storage_key": old_sf_key}
-                )
-                sf_row.storage_key = new_tmp_key
-                sf_row.bytes = actual_size
-                sf_row.checksum_sha256 = actual_sha
-
-        if apply:
-            db.commit()
-
-    after_dirs, after_max, after_top = _folder_stats(planned_new_keys)
-    print("\n--- BEFORE / AFTER REPORT ---")
-    print(f"Before: keys={len(old_keys)} folders={before_dirs} max_per_folder={before_max} ({before_top})")
-    print(f"After : keys={len(planned_new_keys)} folders={after_dirs} max_per_folder={after_max} ({after_top})")
-    print(
-        f"Derived copied={plan_copies} skipped_existing={plan_skipped} "
-        f"originals_matched={plan_originals} missing_src={plan_missing_src} "
-        f"leftover_to_tmp={len([k for k in leftover_keys if not k.startswith(('products/','site/','collections/','guides/','videos/','documents/','tmp/'))])}"
-    )
-
-    if apply:
-        journal_dir = REPO_ROOT / "media" / "manifests"
-        journal_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        jpath = journal_dir / f"reorganize_journal_{stamp}.json"
-        jpath.write_text(json.dumps(journal, indent=2), encoding="utf-8")
-        print(f"Journal written: {jpath}")
-    else:
-        print("DRY-RUN complete. No files were copied and no database rows were modified.")
-        print("Re-run with --apply to execute.")
-    return 0 if plan_missing_src == 0 else 1
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Reorganize legacy media into sharded /media layout.")
-    parser.add_argument("--apply", action="store_true", help="Execute copies and DB updates.")
-    parser.add_argument("--dry-run", action="store_true", help="Preview changes (default).")
+    parser = argparse.ArgumentParser(description="Reorganize /media into readable Step 22 layout.")
+    parser.add_argument("--apply", action="store_true", help="Execute copy and DB migration.")
     parser.add_argument(
-        "--source-root",
-        default=str((REPO_ROOT.parent / "media-storage").resolve()),
-        help="Legacy media root containing media/images/...",
-    )
-    parser.add_argument(
-        "--originals-dir",
-        action="append",
+        "--archive-old-to",
+        type=Path,
         default=None,
-        help="Directories containing original source photos (copied, never deleted).",
+        help="Move old hash-sharded source files out of /media to this external backup folder.",
     )
-    parser.add_argument("--batch-size", type=int, default=25, help="Assets per DB commit batch.")
-    parser.add_argument("--rollback", default=None, help="Path to journal JSON to roll back.")
+    parser.add_argument("--rollback", type=Path, default=None, help="Rollback from a journal JSON.")
     args = parser.parse_args()
 
-    media_root = get_settings().resolved_media_local_root
     if args.rollback:
-        return rollback(Path(args.rollback), media_root)
+        return rollback(args.rollback)
 
-    originals_dirs = (
-        [Path(p).resolve() for p in args.originals_dir]
-        if args.originals_dir
-        else [
-            (REPO_ROOT.parent / "Backdrop_Imperia_Photos").resolve(),
-            (REPO_ROOT / "media" / "originals").resolve(),
-        ]
+    media_root = get_settings().resolved_media_local_root
+    moves, product_folders = plan_reorganization()
+
+    print(
+        f"REORG_PLAN mode={'APPLY' if args.apply else 'DRY_RUN'} "
+        f"root={media_root} moves={len(moves)} product_folders={len(product_folders)}"
     )
-    return run_reorganize(
-        source_root=Path(args.source_root).resolve(),
-        media_root=media_root,
-        originals_dirs=originals_dirs,
-        apply=bool(args.apply and not args.dry_run),
-        batch_size=max(1, args.batch_size),
-    )
+    for sample in moves[:8]:
+        print(f"  {sample['old_key']}  ->  {sample['new_key']}")
+
+    if not args.apply:
+        print("DRY_RUN complete. Re-run with --apply to execute.")
+        return 0
+
+    journal = apply_moves(media_root, moves, product_folders)
+    print(f"APPLY_COMPLETE journal={journal} moves={len(moves)}")
+    if args.archive_old_to:
+        archived = archive_old_files(media_root, moves, args.archive_old_to)
+        print(f"ARCHIVE_COMPLETE moved_old_files={archived} to={args.archive_old_to}")
+    return 0
 
 
 if __name__ == "__main__":

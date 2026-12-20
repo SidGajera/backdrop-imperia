@@ -46,6 +46,7 @@ from app.core.media_paths import (
     ALLOWED_TOP_LEVEL_DIRS,
     MAX_DIR_DEPTH,
     MAX_ENTRIES_PER_DIR,
+    is_valid_readable_key,
 )
 from app.core.storage_keys import validate_storage_key
 from app.core.ulid import generate_ulid
@@ -194,6 +195,25 @@ def sync_from_disk(media_root: Path, disk_files: dict[str, Path]) -> int:
     return inserted + updated
 
 
+def find_extra_media_dirs(repo_root: Path) -> list[str]:
+    """Fail if any second media/storage/uploads/images folder exists in the project."""
+    extra: list[str] = []
+    forbidden_rel = (
+        "media-storage",
+        "uploads",
+        "images",
+        "storage",
+        "web/public/media",
+        "web/public/images",
+        "api/media",
+        "api/uploads",
+    )
+    for rel in forbidden_rel:
+        if (repo_root / rel).exists():
+            extra.append(rel)
+    return extra
+
+
 def verify(
     media_root: Path,
     disk_files: dict[str, Path],
@@ -204,7 +224,28 @@ def verify(
 ) -> int:
     missing: list[str] = []
     invalid_keys: list[str] = []
+    bad_names: list[str] = []
     mismatches: list[str] = []
+    extra_media_dirs = find_extra_media_dirs(REPO_ROOT)
+
+    # Also verify subdirectory count <= 1,000 inside month/category buckets.
+    for bucket_name in ("products", "collections", "guides", "site", "videos", "documents"):
+        top_dir = media_root / bucket_name
+        if not top_dir.is_dir():
+            continue
+        direct_entries = [e for e in top_dir.iterdir() if e.name != ".gitkeep"]
+        if len(direct_entries) > MAX_ENTRIES_PER_DIR:
+            over_limit_dirs.append(
+                f"{bucket_name} ({len(direct_entries)} entries > {MAX_ENTRIES_PER_DIR})"
+            )
+        for child in direct_entries:
+            if child.is_dir():
+                sub_entries = [s for s in child.iterdir() if s.name != ".gitkeep"]
+                if len(sub_entries) > MAX_ENTRIES_PER_DIR:
+                    rel = child.relative_to(media_root).as_posix()
+                    over_limit_dirs.append(
+                        f"{rel} ({len(sub_entries)} entries > {MAX_ENTRIES_PER_DIR})"
+                    )
 
     with get_session_factory()() as db:
         db_rows = list(db.scalars(select(StoredFile)).all())
@@ -215,6 +256,8 @@ def verify(
             validate_storage_key(row.storage_key)
         except ValueError as err:
             invalid_keys.append(f"{row.storage_key}: {err}")
+        if not is_valid_readable_key(row.storage_key):
+            bad_names.append(row.storage_key)
         db_keys.add(row.storage_key)
 
         disk_path = disk_files.get(row.storage_key)
@@ -239,11 +282,16 @@ def verify(
         f"folders={len(folder_counts)} max_per_folder={max_folder_count} "
         f"missing={len(missing)} orphans={len(orphans)} "
         f"checksum_mismatches={len(mismatches)} invalid_keys={len(invalid_keys)} "
+        f"bad_names={len(bad_names)} extra_media_dirs={len(extra_media_dirs)} "
         f"outside_layout={len(outside_layout)} over_limit_dirs={len(over_limit_dirs)} "
         f"too_deep={len(too_deep)} bad_exts={len(bad_exts)}"
     )
     if invalid_keys:
         print("INVALID_KEYS (first 10):", invalid_keys[:10])
+    if bad_names:
+        print("BAD_NAMES (first 10):", bad_names[:10])
+    if extra_media_dirs:
+        print("EXTRA_MEDIA_DIRS:", extra_media_dirs)
     if missing:
         print("MISSING_FILES (first 10):", missing[:10])
     if orphans:
@@ -261,6 +309,8 @@ def verify(
 
     if (
         invalid_keys
+        or bad_names
+        or extra_media_dirs
         or missing
         or orphans
         or mismatches
