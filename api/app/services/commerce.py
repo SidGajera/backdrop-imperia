@@ -1,4 +1,6 @@
+import json
 from datetime import UTC, datetime
+from typing import Literal
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ from app.integrations.razorpay import (
 from app.models.catalog import Product, ProductVariant
 from app.models.customer import Cart, CartItem
 from app.models.order import Order, OrderItem, Payment
+from app.models.user import SiteSetting
 from app.schemas.commerce import (
     CartItemOut,
     CartOut,
@@ -46,9 +49,104 @@ def get_or_create_active_cart(session: Session, session_token: str) -> Cart:
     return cart
 
 
-def build_cart_output(session: Session, cart: Cart, settings: Settings) -> CartOut:
+def _load_shipping_settings(
+    session: Session, settings: Settings
+) -> tuple[int, int, dict[str, int]]:
+    rows = session.scalars(
+        select(SiteSetting).where(
+            SiteSetting.setting_key.in_(
+                (
+                    "shipping_flat_fee_paise",
+                    "free_shipping_threshold_paise",
+                    "shipping_city_overrides_json",
+                )
+            )
+        )
+    ).all()
+    kv = {r.setting_key: r.value_text.strip() for r in rows}
+
+    raw_flat = kv.get("shipping_flat_fee_paise", "")
+    try:
+        flat_fee = (
+            max(0, int(raw_flat)) if raw_flat != "" else max(0, settings.shipping_flat_paise)
+        )
+    except ValueError:
+        flat_fee = max(0, settings.shipping_flat_paise)
+
+    raw_thresh = kv.get("free_shipping_threshold_paise", "")
+    try:
+        threshold = max(0, int(raw_thresh)) if raw_thresh != "" else 0
+    except ValueError:
+        threshold = 0
+
+    overrides: dict[str, int] = {}
+    raw_ov = kv.get("shipping_city_overrides_json", "")
+    if raw_ov:
+        try:
+            parsed = json.loads(raw_ov)
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if isinstance(k, str):
+                        overrides[k.strip().lower()] = max(0, int(v))
+        except (ValueError, TypeError):
+            overrides = {}
+
+    return flat_fee, threshold, overrides
+
+
+def calculate_shipping(
+    session: Session,
+    subtotal_paise: int,
+    settings: Settings,
+    *,
+    city: str | None = None,
+    pin_code: str | None = None,
+) -> tuple[int, Literal["free", "calculated", "pending_pin"], int, int]:
+    """Return (shipping_paise, status, free_threshold_paise, amount_to_free_paise)."""
+    if subtotal_paise <= 0:
+        return 0, "free", 0, 0
+
+    flat_fee, threshold, overrides = _load_shipping_settings(session, settings)
+    amount_to_free = max(0, threshold - subtotal_paise) if threshold > 0 else 0
+
+    if threshold > 0 and subtotal_paise >= threshold:
+        return 0, "free", threshold, 0
+
+    clean_city = (city or "").strip().lower()
+    clean_pin = "".join(ch for ch in (pin_code or "") if ch.isdigit())
+
+    if clean_city and clean_city in overrides:
+        fee = overrides[clean_city]
+        return fee, ("free" if fee == 0 else "calculated"), threshold, amount_to_free
+
+    if clean_pin and len(clean_pin) == 6:
+        return flat_fee, ("free" if flat_fee == 0 else "calculated"), threshold, amount_to_free
+
+    if flat_fee == 0 and not overrides:
+        return 0, "free", threshold, amount_to_free
+
+    return flat_fee, "pending_pin", threshold, amount_to_free
+
+
+def build_cart_output(
+    session: Session,
+    cart: Cart,
+    settings: Settings,
+    *,
+    city: str | None = None,
+    pin_code: str | None = None,
+) -> CartOut:
     if not cart.items:
-        return CartOut(items=[], item_count=0, subtotal_paise=0, shipping_paise=0, total_paise=0)
+        return CartOut(
+            items=[],
+            item_count=0,
+            subtotal_paise=0,
+            shipping_paise=0,
+            shipping_status="free",
+            free_shipping_threshold_paise=0,
+            amount_to_free_shipping_paise=0,
+            total_paise=0,
+        )
 
     product_ids = {item.product_id for item in cart.items}
     variant_ids = {item.variant_id for item in cart.items}
@@ -102,12 +200,21 @@ def build_cart_output(session: Session, cart: Cart, settings: Settings) -> CartO
             )
         )
 
-    shipping = settings.shipping_flat_paise if out_items else 0
+    shipping, shipping_status, free_threshold, amount_to_free = calculate_shipping(
+        session,
+        subtotal,
+        settings,
+        city=city,
+        pin_code=pin_code,
+    )
     return CartOut(
         items=out_items,
         item_count=item_count,
         subtotal_paise=subtotal,
         shipping_paise=shipping,
+        shipping_status=shipping_status,
+        free_shipping_threshold_paise=free_threshold,
+        amount_to_free_shipping_paise=amount_to_free,
         total_paise=subtotal + shipping,
     )
 
@@ -253,7 +360,13 @@ def create_order_from_cart(
     payload: CheckoutRequest,
     settings: Settings,
 ) -> CheckoutResponse:
-    cart_out = build_cart_output(session, cart, settings)
+    cart_out = build_cart_output(
+        session,
+        cart,
+        settings,
+        city=payload.city,
+        pin_code=payload.pin_code,
+    )
     if not cart_out.items:
         raise CommerceError("Your bag is empty.")
 

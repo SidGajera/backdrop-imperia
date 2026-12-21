@@ -5,7 +5,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
-import { siteConfig } from "@/lib/site-config";
+import { cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = buildMetadata({
   title: "Frequently Asked Questions",
@@ -39,7 +39,7 @@ const FAQ_GROUPS = [
       },
       {
         q: "What is the fabric?",
-        a: `Matte, washable, wrinkle resistant fabric designed for zero studio glare. ${siteConfig.business.gsmAndPrintType}`,
+        a: `Matte, washable, wrinkle resistant fabric designed for zero studio glare.${cleanPublicValue(siteConfig.business.gsmAndPrintType) ? ` ${cleanPublicValue(siteConfig.business.gsmAndPrintType)}` : ""}`,
       },
     ],
   },
@@ -48,7 +48,7 @@ const FAQ_GROUPS = [
     items: [
       {
         q: "How do I wash a backdrop?",
-        a: `Every backdrop is washable. ${siteConfig.business.washSteps}`,
+        a: `Every backdrop is washable.${cleanPublicValue(siteConfig.business.washSteps) ? ` ${cleanPublicValue(siteConfig.business.washSteps)}` : " Cold gentle wash and air dry flat."}`,
       },
       {
         q: "How do I remove creases?",
@@ -61,7 +61,7 @@ const FAQ_GROUPS = [
     items: [
       {
         q: "How long does delivery take?",
-        a: `Printed to order in Surat (usually ${siteConfig.business.productionTime}). City delivery timelines: ${siteConfig.business.deliveryDaysByCity}`,
+        a: `Printed to order in Surat${cleanPublicValue(siteConfig.business.productionTime) ? ` (usually ${cleanPublicValue(siteConfig.business.productionTime)})` : ""}.${cleanPublicValue(siteConfig.business.deliveryDaysByCity) ? ` City delivery timelines: ${cleanPublicValue(siteConfig.business.deliveryDaysByCity)}` : " Tracking is shared on WhatsApp once dispatched."}`,
       },
       {
         q: "Do you deliver across India?",
@@ -74,11 +74,15 @@ const FAQ_GROUPS = [
     items: [
       {
         q: "What if the print is wrong or damaged?",
-        a: siteConfig.policies.replacementPolicy,
+        a:
+          cleanPublicValue(siteConfig.policies.replacementPolicy) ??
+          "Message us on WhatsApp with photos of any print defect or damage so we can review and replace it.",
       },
       {
         q: "Can I cancel an order?",
-        a: siteConfig.policies.madeToOrderTerms,
+        a:
+          cleanPublicValue(siteConfig.policies.madeToOrderTerms) ??
+          "Custom and made-to-order backdrops begin printing after confirmation. Message us quickly on WhatsApp for any change.",
       },
     ],
   },

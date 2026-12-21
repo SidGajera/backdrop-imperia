@@ -9,23 +9,27 @@ import { MediaImage } from "@/components/ui/media-image";
 import {
   formatInrFromPaise,
   getCart,
+  getPublicSiteSettings,
   updateCartItem,
   type CartState,
+  type PublicSiteSettings,
 } from "@/lib/api-client";
-import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+import { buildWhatsAppUrl, cleanPublicValue } from "@/lib/site-config";
 
 export function CartView() {
   const [cart, setCart] = useState<CartState | null>(null);
+  const [settings, setSettings] = useState<PublicSiteSettings>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    getCart()
-      .then((data) => {
+    Promise.all([getCart(), getPublicSiteSettings()])
+      .then(([data, s]) => {
         if (cancelled) return;
         setCart(data);
+        setSettings(s);
         setError(null);
         window.dispatchEvent(
           new CustomEvent("bi-cart-updated", { detail: { count: data.item_count } }),
@@ -206,12 +210,19 @@ export function CartView() {
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-muted">Delivery</dt>
-              <dd className="text-right text-muted">
-                {cart.shipping_paise > 0
-                  ? formatInrFromPaise(cart.shipping_paise)
-                  : siteConfig.business.deliveryChargeLabel}
+              <dd className="text-right font-medium text-ink">
+                {cart.shipping_status === "pending_pin"
+                  ? "Calculated at checkout"
+                  : cart.shipping_paise > 0
+                    ? formatInrFromPaise(cart.shipping_paise)
+                    : "Free"}
               </dd>
             </div>
+            {(cart.amount_to_free_shipping_paise ?? 0) > 0 ? (
+              <p className="font-body text-[12px] text-muted">
+                Add {formatInrFromPaise(cart.amount_to_free_shipping_paise ?? 0)} more for free delivery.
+              </p>
+            ) : null}
             <div className="flex items-center justify-between gap-4 border-t border-rule pt-4 text-[17px]">
               <dt className="font-semibold text-ink">Total</dt>
               <dd className="font-semibold text-ink">
@@ -220,9 +231,20 @@ export function CartView() {
             </div>
           </dl>
 
-          <p className="mt-4 font-body text-[12.5px] text-muted">
-            Secure payment with UPI, Cards, or NetBanking via Razorpay. GST invoice included.
-          </p>
+          {(() => {
+            const onlineOn = settings.payment_online_enabled !== "false";
+            const waOn = settings.payment_whatsapp_enabled !== "false";
+            const codOn = settings.cod_enabled === "true";
+            const methodsLabel = cleanPublicValue(settings.payment_methods_label);
+            if (!onlineOn && !waOn && !codOn) return null;
+            return (
+              <p className="mt-4 font-body text-[12.5px] text-muted">
+                {onlineOn && methodsLabel ? `${methodsLabel}. ` : ""}
+                {codOn ? "Cash on Delivery available on eligible orders. " : ""}
+                GST invoice included.
+              </p>
+            );
+          })()}
 
           <div className="mt-6 flex flex-col gap-3">
             <Link
@@ -235,24 +257,28 @@ export function CartView() {
             >
               Checkout
             </Link>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonClasses({
-                variant: "outline",
-                size: "md",
-                fullWidth: true,
-              })}
-            >
-              Or confirm on WhatsApp
-            </a>
+            {settings.payment_whatsapp_enabled !== "false" ? (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClasses({
+                  variant: "outline",
+                  size: "md",
+                  fullWidth: true,
+                })}
+              >
+                Or confirm on WhatsApp
+              </a>
+            ) : null}
           </div>
 
-          <p className="mt-4 font-body text-[12.5px] leading-[1.55] text-muted">
-            We confirm size, print and delivery date with you on WhatsApp before
-            you pay. {siteConfig.business.paymentMethods}
-          </p>
+          {settings.payment_whatsapp_enabled !== "false" ? (
+            <p className="mt-4 font-body text-[12.5px] leading-[1.55] text-muted">
+              We confirm size, print and delivery date with you on WhatsApp before
+              production starts.
+            </p>
+          ) : null}
         </div>
       </aside>
     </div>

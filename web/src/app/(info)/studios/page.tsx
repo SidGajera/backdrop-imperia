@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { listProducts } from "@/lib/api-client";
-import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+import { buildWhatsAppUrl, cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +27,8 @@ const TIERS = [
     count: "3",
     subtitle: "themes of your choice",
     featured: false,
-    price: siteConfig.business.studioSets.starterPrice,
-    saving: siteConfig.business.studioSets.starterSaving,
+    price: cleanPublicValue(siteConfig.business.studioSets.starterPrice),
+    saving: cleanPublicValue(siteConfig.business.studioSets.starterSaving),
     bullets: ["One corner refreshed", "Sizes matched to your floor"],
   },
   {
@@ -37,8 +37,8 @@ const TIERS = [
     count: "6",
     subtitle: "themes of your choice",
     featured: true,
-    price: siteConfig.business.studioSets.workingPrice,
-    saving: siteConfig.business.studioSets.workingSaving,
+    price: cleanPublicValue(siteConfig.business.studioSets.workingPrice),
+    saving: cleanPublicValue(siteConfig.business.studioSets.workingSaving),
     bullets: ["Two corners, mixed themes", "Priority printing"],
   },
   {
@@ -47,8 +47,8 @@ const TIERS = [
     count: "12",
     subtitle: "themes of your choice",
     featured: false,
-    price: siteConfig.business.studioSets.fullFloorPrice,
-    saving: siteConfig.business.studioSets.fullFloorSaving,
+    price: cleanPublicValue(siteConfig.business.studioSets.fullFloorPrice),
+    saving: cleanPublicValue(siteConfig.business.studioSets.fullFloorSaving),
     bullets: ["Every set refreshed", "Priority printing and delivery"],
   },
 ] as const;
@@ -56,7 +56,7 @@ const TIERS = [
 const STUDIO_PERKS: ReadonlyArray<{ title: string; body: string; icon: IconName }> = [
   {
     title: "Studio rate",
-    body: `Bundle pricing on every set. ${siteConfig.business.bundleTerms}`,
+    body: `Bundle pricing on every set.${cleanPublicValue(siteConfig.business.bundleTerms) ? ` ${cleanPublicValue(siteConfig.business.bundleTerms)}` : ""}`,
     icon: "studio-sets",
   },
   {
@@ -66,7 +66,7 @@ const STUDIO_PERKS: ReadonlyArray<{ title: string; body: string; icon: IconName 
   },
   {
     title: "Fast repeats",
-    body: `Re-order a worn theme without waiting in a queue. ${siteConfig.business.repeatOrderTime}`,
+    body: `Re-order a worn theme without waiting in a queue.${cleanPublicValue(siteConfig.business.repeatOrderTime) ? ` ${cleanPublicValue(siteConfig.business.repeatOrderTime)}` : ""}`,
     icon: "delivery",
   },
   {
@@ -181,8 +181,8 @@ export default async function StudiosPage() {
                   {tier.bullets.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
-                  <li>Set price: {tier.price}</li>
-                  <li>Bundle saving: {tier.saving}</li>
+                  {tier.price ? <li>Set price: {tier.price}</li> : null}
+                  {tier.saving ? <li>Bundle saving: {tier.saving}</li> : null}
                 </ul>
 
                 <a

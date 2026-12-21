@@ -113,6 +113,7 @@ No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in 
 - Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
 
 ## Change log
+- 2026-12-21: Removed all customer-facing `[YOUR ...]` placeholders via `cleanPublicValue()` guard, implemented real server-side delivery calculation (`shipping_flat_fee_paise`, `free_shipping_threshold_paise`, `shipping_city_overrides_json`) and payment method toggles in MySQL `site_settings` / Admin Settings / Cart / Checkout, added `api/tests/test_shipping_and_placeholders.py`, and added `scripts/check_no_dummy.py` wired into `infra/ci/ci.yml` (`0 placeholders` across 16 live pages + 3 templates + API settings).
 - 2026-12-21: Added `48x60` WebP product thumbnails and `Order` cue to the `/shop` search suggestion dropdown (`ShopSearchBox` + `thumb_key` in `/api/v1/products/suggest`).
 - 2026-12-21: Completed Step 29 Regression Baseline & Smoke Suite (no feature changes): generated `docs/QA_BASELINE.json`, 34 screenshots under `tests/baseline/`, permanent smoke suite `tests/smoke/smoke.spec.ts` (`npm run test:smoke`, `6 passed`), and `scripts/compare_baseline.py` wired into `infra/ci/ci.yml`.
 - 2026-12-21: Admin content management (1.28, Step 30) and regression protection (1.29, Step 29).

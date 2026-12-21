@@ -120,6 +120,31 @@ export function whatsappLink(message?: string): string {
   return `${base}?text=${encodeURIComponent(message)}`;
 }
 
+/**
+ * Returns true if a config value is blank or contains an unfilled placeholder
+ * such as "[YOUR ...]" or "[WRITE YOUR ...]".
+ */
+export function isPlaceholderValue(value: string | null | undefined): boolean {
+  if (!value) return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return (
+    /^\[YOUR\b/i.test(trimmed) ||
+    /^\[WRITE YOUR\b/i.test(trimmed) ||
+    trimmed.includes("[YOUR ") ||
+    trimmed.includes("[WRITE YOUR ")
+  );
+}
+
+/**
+ * Returns the trimmed value when real, or null for empty / "[YOUR ...]" placeholders.
+ * Customers must never see a placeholder string in rendered UI.
+ */
+export function cleanPublicValue(value: string | null | undefined): string | null {
+  if (isPlaceholderValue(value)) return null;
+  return (value ?? "").trim();
+}
+
 export function buildWhatsAppUrl(message?: string): string {
   return whatsappLink(message);
 }

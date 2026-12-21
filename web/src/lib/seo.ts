@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { siteConfig } from "@/lib/site-config";
+import { cleanPublicValue, siteConfig } from "@/lib/site-config";
 import { mediaUrl, siteUrl } from "@/lib/urls";
 
 export const SCHEMA_ORG_CONTEXT = "https://schema.org";
@@ -127,7 +127,9 @@ export function buildLocalBusinessJsonLd(): Record<string, unknown> {
     priceRange: "INR 1299+",
     address: {
       "@type": "PostalAddress",
-      streetAddress: siteConfig.contact.addressLine,
+      ...(cleanPublicValue(siteConfig.contact.addressLine)
+        ? { streetAddress: cleanPublicValue(siteConfig.contact.addressLine) }
+        : {}),
       addressLocality: siteConfig.brand.city,
       addressRegion: siteConfig.brand.state,
       addressCountry: "IN",

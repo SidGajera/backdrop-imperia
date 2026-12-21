@@ -13,7 +13,7 @@ import {
   listProducts,
   type ProductListItem,
 } from "@/lib/api-client";
-import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+import { buildWhatsAppUrl, cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
@@ -93,15 +93,15 @@ const HOME_FAQS = [
   },
   {
     question: "Can I wash it?",
-    answer: `Yes. Every backdrop is printed on washable, wrinkle resistant fabric. ${siteConfig.business.washSteps}`,
+    answer: `Yes. Every backdrop is printed on washable, wrinkle resistant fabric.${cleanPublicValue(siteConfig.business.washSteps) ? ` ${cleanPublicValue(siteConfig.business.washSteps)}` : ""}`,
   },
   {
     question: "How fast can you deliver?",
-    answer: `Every backdrop is printed to order in Surat. Delivery timelines: ${siteConfig.business.deliveryDaysByCity}`,
+    answer: `Every backdrop is printed to order in Surat.${cleanPublicValue(siteConfig.business.deliveryDaysByCity) ? ` Delivery timelines: ${cleanPublicValue(siteConfig.business.deliveryDaysByCity)}` : " We confirm the dispatch date on WhatsApp before printing."}`,
   },
   {
     question: "Do studios get a better rate?",
-    answer: `Yes. Pick 3, 6 or 12 themes in our studio sets for bundle pricing matched to your floor sizes. ${siteConfig.business.bundleTerms}`,
+    answer: `Yes. Pick 3, 6 or 12 themes in our studio sets for bundle pricing matched to your floor sizes.${cleanPublicValue(siteConfig.business.bundleTerms) ? ` ${cleanPublicValue(siteConfig.business.bundleTerms)}` : ""}`,
   },
 ] as const;
 
@@ -456,8 +456,10 @@ export default async function HomePage() {
               Shooting this week?
             </h2>
             <p className="mt-2 font-body text-[14.5px] leading-[1.6] text-ivory/85">
-              Send your wall size and date. A person replies on WhatsApp within{" "}
-              {siteConfig.contact.replyTime}.
+              Send your wall size and date. A person replies on WhatsApp
+              {cleanPublicValue(siteConfig.contact.replyTime)
+                ? ` within ${cleanPublicValue(siteConfig.contact.replyTime)}.`
+                : "."}
             </p>
           </div>
         </Container>
@@ -554,7 +556,10 @@ export default async function HomePage() {
                     Matte, never shiny
                   </h3>
                   <p className="mt-1 font-body text-[14.5px] text-muted">
-                    No glare under studio lights. {siteConfig.business.fabricAndPrintShort}
+                    No glare under studio lights.
+                    {cleanPublicValue(siteConfig.business.fabricAndPrintShort)
+                      ? ` ${cleanPublicValue(siteConfig.business.fabricAndPrintShort)}`
+                      : ""}
                   </p>
                 </div>
               </li>
@@ -667,9 +672,11 @@ export default async function HomePage() {
             <h2 className="font-display text-[44px] font-medium leading-[1.05] tracking-[-0.02em] text-ink">
               If it is not right, we fix it.
             </h2>
-            <p className="mt-4 font-body text-[14.5px] leading-[1.65] text-muted">
-              {siteConfig.policies.shortReturnPolicy}
-            </p>
+            {cleanPublicValue(siteConfig.policies.shortReturnPolicy) ? (
+              <p className="mt-4 font-body text-[14.5px] leading-[1.65] text-muted">
+                {cleanPublicValue(siteConfig.policies.shortReturnPolicy)}
+              </p>
+            ) : null}
             <a
               href={whatsappUrl}
               target="_blank"

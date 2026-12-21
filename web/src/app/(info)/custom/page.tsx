@@ -3,7 +3,7 @@ import { CustomBriefForm } from "@/components/forms/custom-brief-form";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
-import { siteConfig } from "@/lib/site-config";
+import { cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = buildMetadata({
   title: "Custom Size Backdrops & Urgent Shoots",
@@ -42,9 +42,9 @@ export default function CustomSizePage() {
             Tell us the wall and the date.
           </h1>
           <p className="mt-5 max-w-[460px] font-body text-[16px] leading-[1.65] text-muted">
-            A person reads your brief and replies on WhatsApp within{" "}
-            {siteConfig.contact.replyTime}. If we cannot make it in time, we say
-            so before you pay.
+            {cleanPublicValue(siteConfig.contact.replyTime)
+              ? `A person reads your brief and replies on WhatsApp within ${cleanPublicValue(siteConfig.contact.replyTime)}. If we cannot make it in time, we say so before you pay.`
+              : "A person reads your brief and replies on WhatsApp. If we cannot make it in time, we say so before you pay."}
           </p>
 
           <ol className="mt-9 divide-y divide-rule border-y border-rule">

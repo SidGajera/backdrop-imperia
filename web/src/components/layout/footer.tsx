@@ -2,7 +2,7 @@ import Link from "next/link";
 import { NewsletterForm } from "@/components/forms/newsletter-form";
 import { Container } from "@/components/ui/container";
 import { Logo } from "@/components/ui/logo";
-import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+import { buildWhatsAppUrl, cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export function Footer() {
   const whatsappUrl = buildWhatsAppUrl(
@@ -119,9 +119,11 @@ export function Footer() {
                 <li className="flex min-h-[44px] items-center font-body text-[14px] text-ivory/85">
                   {siteConfig.brand.city}, {siteConfig.brand.state}
                 </li>
-                <li className="flex min-h-[44px] items-center font-body text-[14px] text-ivory/85">
-                  {siteConfig.contact.addressLine}
-                </li>
+                {cleanPublicValue(siteConfig.contact.addressLine) ? (
+                  <li className="flex min-h-[44px] items-center font-body text-[14px] text-ivory/85">
+                    {cleanPublicValue(siteConfig.contact.addressLine)}
+                  </li>
+                ) : null}
                 <li>
                   <a
                     href={whatsappUrl}

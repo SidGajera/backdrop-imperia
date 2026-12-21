@@ -20,7 +20,7 @@ import {
   type CheckoutApiResponse,
 } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
-import { siteConfig } from "@/lib/site-config";
+import { cleanPublicValue } from "@/lib/site-config";
 import {
   checkoutFormSchema,
   extractApiFieldErrors,
@@ -53,6 +53,9 @@ export function CheckoutView() {
   const [codMaxPaise, setCodMaxPaise] = useState(500000);
   const [bulkDiscountEnabled, setBulkDiscountEnabled] = useState(false);
   const [bulkTiers, setBulkTiers] = useState<Array<{ min_qty: number; percent: number }>>([]);
+  const [onlineEnabled, setOnlineEnabled] = useState(true);
+  const [whatsappEnabled, setWhatsappEnabled] = useState(true);
+  const [gatewayLabel, setGatewayLabel] = useState<string | null>("Razorpay");
 
   function clearField(field: string) {
     if (fieldErrors[field]) {
@@ -70,6 +73,12 @@ export function CheckoutView() {
       .then(([data, settings]) => {
         if (!cancelled) {
           setCart(data);
+          const onOn = settings.payment_online_enabled !== "false";
+          const waOn = settings.payment_whatsapp_enabled !== "false";
+          setOnlineEnabled(onOn);
+          setWhatsappEnabled(waOn);
+          setGatewayLabel(cleanPublicValue(settings.payment_gateway_label) ?? "Razorpay");
+          if (!onOn && waOn) setPaymentMethod("whatsapp_enquiry");
           setCodEnabled(settings.cod_enabled === "true");
           const parsedMax = Number(settings.cod_max_order_paise || "500000");
           if (Number.isFinite(parsedMax) && parsedMax > 0) setCodMaxPaise(parsedMax);
@@ -119,6 +128,23 @@ export function CheckoutView() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const cleanPin = pinCode.replace(/\D/g, "");
+    if (cleanPin.length !== 6 && !city.trim()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      getCart({ city: city.trim(), pinCode: cleanPin })
+        .then((updated) => {
+          if (!cancelled) setCart(updated);
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [city, pinCode]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -435,44 +461,56 @@ export function CheckoutView() {
             Payment
           </h2>
           <div className="mt-5 space-y-3">
-            <label
-              className={cn(
-                "flex min-h-[58px] cursor-pointer items-center gap-3 rounded-[2px] border px-4 py-3 font-body text-[15px] text-ink transition-colors",
-                paymentMethod === "razorpay"
-                  ? "border-ink bg-ivory"
-                  : "border-rule bg-ivory hover:border-ink/60",
-              )}
-            >
-              <input
-                type="radio"
-                name="payment_method"
-                checked={paymentMethod === "razorpay"}
-                onChange={() => setPaymentMethod("razorpay")}
-                className="h-4 w-4 accent-ink"
-              />
-              <span>UPI or card ({siteConfig.business.paymentGateway})</span>
-            </label>
+            {onlineEnabled ? (
+              <label
+                className={cn(
+                  "flex min-h-[58px] cursor-pointer items-center gap-3 rounded-[2px] border px-4 py-3 font-body text-[15px] text-ink transition-colors",
+                  paymentMethod === "razorpay"
+                    ? "border-ink bg-ivory"
+                    : "border-rule bg-ivory hover:border-ink/60",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="payment_method"
+                  checked={paymentMethod === "razorpay"}
+                  onChange={() => setPaymentMethod("razorpay")}
+                  className="h-4 w-4 accent-ink"
+                />
+                <span>
+                  UPI or card{gatewayLabel ? ` (${gatewayLabel})` : ""}
+                </span>
+              </label>
+            ) : null}
 
-            <label
-              className={cn(
-                "flex min-h-[58px] cursor-pointer items-center gap-3 rounded-[2px] border px-4 py-3 font-body text-[15px] text-ink transition-colors",
-                paymentMethod === "whatsapp_enquiry"
-                  ? "border-ink bg-ivory"
-                  : "border-rule bg-ivory hover:border-ink/60",
-              )}
-            >
-              <input
-                type="radio"
-                name="payment_method"
-                checked={paymentMethod === "whatsapp_enquiry"}
-                onChange={() => setPaymentMethod("whatsapp_enquiry")}
-                className="h-4 w-4 accent-ink"
-              />
-              <span>
-                Pay after we confirm on WhatsApp{" "}
-                <span className="text-[13px] text-muted">(enquiry, not a payment)</span>
-              </span>
-            </label>
+            {whatsappEnabled ? (
+              <label
+                className={cn(
+                  "flex min-h-[58px] cursor-pointer items-center gap-3 rounded-[2px] border px-4 py-3 font-body text-[15px] text-ink transition-colors",
+                  paymentMethod === "whatsapp_enquiry"
+                    ? "border-ink bg-ivory"
+                    : "border-rule bg-ivory hover:border-ink/60",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="payment_method"
+                  checked={paymentMethod === "whatsapp_enquiry"}
+                  onChange={() => setPaymentMethod("whatsapp_enquiry")}
+                  className="h-4 w-4 accent-ink"
+                />
+                <span>
+                  Pay after we confirm on WhatsApp{" "}
+                  <span className="text-[13px] text-muted">(enquiry, not a payment)</span>
+                </span>
+              </label>
+            ) : null}
+
+            {!onlineEnabled && !whatsappEnabled ? (
+              <p className="font-body text-[14px] text-muted">
+                No payment method is currently enabled. Please contact us on WhatsApp.
+              </p>
+            ) : null}
 
             {codEnabled && cart.total_paise <= codMaxPaise ? (
               <div className="rounded-[2px] border border-rule bg-linen/70 px-4 py-3 font-body text-[13.5px] text-ink">
@@ -531,12 +569,19 @@ export function CheckoutView() {
           <dl className="mt-3 space-y-2 border-t border-rule pt-4 font-body text-[14px]">
             <div className="flex items-center justify-between">
               <dt className="text-muted">Delivery</dt>
-              <dd className="text-muted">
-                {cart.shipping_paise > 0
-                  ? formatInrFromPaise(cart.shipping_paise)
-                  : siteConfig.business.deliveryChargeLabel}
+              <dd className="font-medium text-ink">
+                {cart.shipping_status === "pending_pin"
+                  ? "Calculated at checkout"
+                  : cart.shipping_paise > 0
+                    ? formatInrFromPaise(cart.shipping_paise)
+                    : "Free"}
               </dd>
             </div>
+            {(cart.amount_to_free_shipping_paise ?? 0) > 0 ? (
+              <p className="font-body text-[12px] text-muted">
+                Add {formatInrFromPaise(cart.amount_to_free_shipping_paise ?? 0)} more for free delivery.
+              </p>
+            ) : null}
             <div className="flex items-center justify-between pt-2 text-[17px]">
               <dt className="font-semibold text-ink">Total</dt>
               <dd className="font-semibold text-ink">

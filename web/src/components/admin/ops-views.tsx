@@ -703,6 +703,13 @@ const SETTING_LABELS: Record<string, string> = {
   bulk_discount_tiers_json: "Bulk discount tiers JSON (e.g. [{\"min_qty\":3,\"percent\":5}])",
   promo_bar_items_json: "Dated promo bar JSON (e.g. [{\"text\":\"Offer\",\"ends_at\":\"2026-12-31\"}])",
   first_order_offer_text: "First-order polite welcome popup text (blank = disabled)",
+  shipping_flat_fee_paise: "Flat delivery fee (paise, e.g. 15000 = Rs 150, 0 = Free)",
+  free_shipping_threshold_paise: "Free shipping threshold (paise, e.g. 250000 = Rs 2,500, 0 = off)",
+  shipping_city_overrides_json: "City delivery overrides JSON (e.g. {\"surat\":0,\"mumbai\":12000})",
+  payment_online_enabled: "Online payments enabled (true / false)",
+  payment_whatsapp_enabled: "WhatsApp confirmation enquiry enabled (true / false)",
+  payment_methods_label: "Payment methods summary text (blank = hidden)",
+  payment_gateway_label: "Payment gateway label in checkout (e.g. Razorpay)",
 };
 
 const POLICY_FIELD_GROUPS = [

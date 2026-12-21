@@ -48,6 +48,9 @@ export type CartState = {
   item_count: number;
   subtotal_paise: number;
   shipping_paise: number;
+  shipping_status?: "free" | "calculated" | "pending_pin";
+  free_shipping_threshold_paise?: number;
+  amount_to_free_shipping_paise?: number;
   total_paise: number;
 };
 
@@ -264,11 +267,20 @@ export async function listMediaAssets(init?: RequestInit): Promise<MediaAssetRes
   return apiRequest<MediaAssetResponse[]>(API_ROUTES.mediaAssets, init);
 }
 
-export async function getCart(init?: RequestInit): Promise<CartState> {
-  return apiRequest<CartState>(API_ROUTES.cart, {
+export async function getCart(
+  init?: RequestInit & { city?: string; pinCode?: string },
+): Promise<CartState> {
+  const params = new URLSearchParams();
+  if (init?.city?.trim()) params.set("city", init.city.trim());
+  if (init?.pinCode?.trim()) params.set("pin_code", init.pinCode.trim());
+  const qs = params.toString();
+  const rest: RequestInit = { ...init };
+  delete (rest as { city?: string }).city;
+  delete (rest as { pinCode?: string }).pinCode;
+  return apiRequest<CartState>(`${API_ROUTES.cart}${qs ? `?${qs}` : ""}`, {
     credentials: "include",
     cache: "no-store",
-    ...init,
+    ...rest,
   });
 }
 

@@ -13,7 +13,7 @@ import {
   type OrderData,
 } from "@/lib/api-client";
 import { getBrowserApiBaseUrl } from "@/lib/env";
-import { siteConfig } from "@/lib/site-config";
+import { cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
@@ -98,9 +98,11 @@ export default async function OrderConfirmedPage({
                 <h2 className="font-body text-[15px] font-semibold text-ink">
                   We print to order in Surat
                 </h2>
-                <p className="mt-1 font-body text-[14px] text-muted">
-                  Usually {siteConfig.business.productionTime}.
-                </p>
+                {cleanPublicValue(siteConfig.business.productionTime) ? (
+                  <p className="mt-1 font-body text-[14px] text-muted">
+                    Usually {cleanPublicValue(siteConfig.business.productionTime)}.
+                  </p>
+                ) : null}
               </div>
             </li>
             <li className="flex gap-5 py-5">

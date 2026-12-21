@@ -69,11 +69,13 @@ def _resolve_cart_token(request: Request, response: Response) -> str:
 def get_cart(
     request: Request,
     response: Response,
+    city: str | None = None,
+    pin_code: str | None = None,
     db: Session = Depends(get_db),  # noqa: B008
 ) -> CartOut:
     token = _resolve_cart_token(request, response)
     cart = get_or_create_active_cart(db, token)
-    return build_cart_output(db, cart, get_settings())
+    return build_cart_output(db, cart, get_settings(), city=city, pin_code=pin_code)
 
 
 @router.post("/cart/items", response_model=CartOut, status_code=status.HTTP_201_CREATED)

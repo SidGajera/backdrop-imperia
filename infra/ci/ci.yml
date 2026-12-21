@@ -214,6 +214,7 @@ jobs:
           done
 
           (cd web && npm run test:smoke)
+          python3 scripts/check_no_dummy.py --web-url http://127.0.0.1:3000 --api-url http://127.0.0.1:8000
           (cd web && npm run test:e2e)
           (cd web && npm run test:a11y)
           (cd web && npm run test:lighthouse)

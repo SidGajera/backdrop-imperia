@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { listProducts } from "@/lib/api-client";
-import { siteConfig } from "@/lib/site-config";
+import { cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
 
@@ -59,9 +59,11 @@ export default async function AboutPage() {
             <h1 className="mt-4 font-display text-[50px] font-medium leading-[0.98] tracking-[-0.025em] text-ink sm:text-[66px]">
               Made in Surat, for the people who make memories.
             </h1>
-            <p className="mt-6 max-w-[490px] font-body text-[16px] leading-[1.7] text-muted">
-              {siteConfig.story.placeholderBody}
-            </p>
+            {cleanPublicValue(siteConfig.story.placeholderBody) ? (
+              <p className="mt-6 max-w-[490px] font-body text-[16px] leading-[1.7] text-muted">
+                {cleanPublicValue(siteConfig.story.placeholderBody)}
+              </p>
+            ) : null}
           </div>
           <div className="lg:col-span-6">
             <div className="relative aspect-[4/4] w-full overflow-hidden rounded-[2px] border border-rule bg-placeholder">
@@ -134,12 +136,20 @@ export default async function AboutPage() {
               <h2 className="font-display text-[36px] font-medium leading-[1.05] text-ink">
                 Visit or message us
               </h2>
-              <p className="mt-2 font-body text-[15px] text-muted">
-                {siteConfig.contact.fullAddress}
-              </p>
-              <p className="mt-1 font-body text-[14px] text-muted">
-                Open {siteConfig.contact.hours}
-              </p>
+              {cleanPublicValue(siteConfig.contact.fullAddress) ? (
+                <p className="mt-2 font-body text-[15px] text-muted">
+                  {cleanPublicValue(siteConfig.contact.fullAddress)}
+                </p>
+              ) : (
+                <p className="mt-2 font-body text-[15px] text-muted">
+                  {siteConfig.brand.city}, {siteConfig.brand.state}
+                </p>
+              )}
+              {cleanPublicValue(siteConfig.contact.hours) ? (
+                <p className="mt-1 font-body text-[14px] text-muted">
+                  Open {cleanPublicValue(siteConfig.contact.hours)}
+                </p>
+              ) : null}
             </div>
             <Link
               href="/custom"

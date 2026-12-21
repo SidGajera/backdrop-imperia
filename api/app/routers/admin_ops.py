@@ -81,6 +81,13 @@ SETTING_KEYS = (
     "policy_terms_title",
     "policy_terms_body",
     "policy_footer_note",
+    "shipping_flat_fee_paise",
+    "free_shipping_threshold_paise",
+    "shipping_city_overrides_json",
+    "payment_online_enabled",
+    "payment_whatsapp_enabled",
+    "payment_methods_label",
+    "payment_gateway_label",
 )
 
 SETTING_DEFAULTS: dict[str, str] = {
@@ -90,6 +97,13 @@ SETTING_DEFAULTS: dict[str, str] = {
     "bulk_discount_tiers_json": "",
     "promo_bar_items_json": "",
     "first_order_offer_text": "",
+    "shipping_flat_fee_paise": "0",
+    "free_shipping_threshold_paise": "0",
+    "shipping_city_overrides_json": "",
+    "payment_online_enabled": "true",
+    "payment_whatsapp_enabled": "true",
+    "payment_methods_label": "UPI, cards and netbanking via Razorpay",
+    "payment_gateway_label": "Razorpay",
     "policy_shipping_title": "Shipping and returns",
     "policy_shipping_body": (
         "Delivery time: Printed to order in Surat and dispatched by courier.\n"

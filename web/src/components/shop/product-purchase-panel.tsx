@@ -17,7 +17,7 @@ import {
   type ProductDetail,
 } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
-import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
+import { buildWhatsAppUrl, cleanPublicValue, siteConfig } from "@/lib/site-config";
 
 type ProductPurchasePanelProps = {
   product: ProductDetail;
@@ -47,7 +47,12 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
     } else if (clean.startsWith("38") || clean.startsWith("39") || clean.startsWith("40")) {
       setPinEstimate("Gujarat & West India: typical dispatch from Surat in 2 to 4 days after print.");
     } else {
-      setPinEstimate(`Pan-India courier from Surat. ${siteConfig.business.deliveryDaysByCity}`);
+      const days = cleanPublicValue(siteConfig.business.deliveryDaysByCity);
+      setPinEstimate(
+        days
+          ? `Pan-India courier from Surat. ${days}`
+          : "Pan-India courier from Surat. Exact delivery date confirmed on WhatsApp.",
+      );
     }
   }
 
@@ -208,7 +213,10 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
             )}
           </p>
           <p className="mt-1.5 font-body text-[13px] text-muted">
-            For the selected size. Taxes and delivery: {siteConfig.business.taxTerms}
+            For the selected size.
+            {cleanPublicValue(siteConfig.business.taxTerms)
+              ? ` Taxes and delivery: ${cleanPublicValue(siteConfig.business.taxTerms)}`
+              : " GST invoice included."}
           </p>
         </div>
 
@@ -370,36 +378,48 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
         ) : null}
 
         <dl className="mt-8 divide-y divide-rule border-y border-rule font-body text-[14px]">
-          <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
-              <Icon name="delivery" size={20} className="text-ink" />
-              <span>Delivery</span>
-            </dt>
-            <dd className="text-right text-muted">{siteConfig.business.deliveryDaysByCity}</dd>
-          </div>
-          <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
-              <Icon name="easy-returns" size={20} className="text-ink" />
-              <span>If it is not right</span>
-            </dt>
-            <dd className="text-right text-muted">{siteConfig.policies.productReturnSummary}</dd>
-          </div>
+          {cleanPublicValue(siteConfig.business.deliveryDaysByCity) ? (
+            <div className="flex items-start justify-between gap-4 py-4">
+              <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+                <Icon name="delivery" size={20} className="text-ink" />
+                <span>Delivery</span>
+              </dt>
+              <dd className="text-right text-muted">
+                {cleanPublicValue(siteConfig.business.deliveryDaysByCity)}
+              </dd>
+            </div>
+          ) : null}
+          {cleanPublicValue(siteConfig.policies.productReturnSummary) ? (
+            <div className="flex items-start justify-between gap-4 py-4">
+              <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+                <Icon name="easy-returns" size={20} className="text-ink" />
+                <span>If it is not right</span>
+              </dt>
+              <dd className="text-right text-muted">
+                {cleanPublicValue(siteConfig.policies.productReturnSummary)}
+              </dd>
+            </div>
+          ) : null}
           <div className="flex items-start justify-between gap-4 py-4">
             <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
               <Icon name="washable-fabric" size={20} className="text-ink" />
               <span>Care</span>
             </dt>
             <dd className="text-right text-muted">
-              Washable. {siteConfig.business.washSteps}
+              Washable.{cleanPublicValue(siteConfig.business.washSteps) ? ` ${cleanPublicValue(siteConfig.business.washSteps)}` : ""}
             </dd>
           </div>
-          <div className="flex items-start justify-between gap-4 py-4">
-            <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
-              <Icon name="quality-check" size={20} className="text-ink" />
-              <span>Fabric and print</span>
-            </dt>
-            <dd className="text-right text-muted">{siteConfig.business.gsmAndPrintType}</dd>
-          </div>
+          {cleanPublicValue(siteConfig.business.gsmAndPrintType) ? (
+            <div className="flex items-start justify-between gap-4 py-4">
+              <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
+                <Icon name="quality-check" size={20} className="text-ink" />
+                <span>Fabric and print</span>
+              </dt>
+              <dd className="text-right text-muted">
+                {cleanPublicValue(siteConfig.business.gsmAndPrintType)}
+              </dd>
+            </div>
+          ) : null}
           <div className="flex items-start justify-between gap-4 py-4">
             <dt className="inline-flex shrink-0 items-center gap-2 font-semibold text-ink">
               <Icon name="secure-payment" size={20} className="text-ink" />

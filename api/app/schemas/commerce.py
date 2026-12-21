@@ -39,6 +39,9 @@ class CartOut(BaseModel):
     item_count: int
     subtotal_paise: int
     shipping_paise: int
+    shipping_status: Literal["free", "calculated", "pending_pin"] = "calculated"
+    free_shipping_threshold_paise: int = 0
+    amount_to_free_shipping_paise: int = 0
     total_paise: int
 
 
