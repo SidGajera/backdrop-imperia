@@ -153,6 +153,21 @@ export default async function OrderConfirmedPage({
               </a>
             ) : null}
           </div>
+
+          <div className="mt-8 rounded-[2px] border border-rule bg-linen p-5">
+            <p className="font-body text-[14px] font-medium text-ink">
+              Want to track this order later? (Optional)
+            </p>
+            <p className="mt-1 font-body text-[13.5px] text-muted">
+              Sign in with your email code to save addresses and download GST invoices anytime.
+            </p>
+            <Link
+              href="/account/login"
+              className="mt-3 inline-flex min-h-[44px] items-center font-body text-[14px] font-medium text-ink underline underline-offset-4 hover:text-gold-text"
+            >
+              Save my details with email code
+            </Link>
+          </div>
         </div>
 
         <div className="lg:col-span-6">

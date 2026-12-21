@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Menu, Search, X } from "lucide-react";
+import { Menu, Search, User, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -134,6 +134,14 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
               Order on WhatsApp
             </a>
           </div>
+
+          <Link
+            href="/account"
+            aria-label="Account"
+            className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[2px] border border-transparent text-ink transition-colors hover:bg-linen focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
+          >
+            <User className="h-[19px] w-[19px]" strokeWidth={1.6} aria-hidden="true" />
+          </Link>
 
           <Link
             href="/cart"

@@ -113,6 +113,10 @@ No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in 
 - Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
 
 ## Change log
+- 2026-12-21: Implemented Step 27 Customer Accounts (`0008_customer_accounts`, isolated `/api/v1/account` router and `bi_cust_*` cookies with `aud=backdrop-customer`, passwordless 6-digit OTP + magic link + optional Argon2id password, refresh rotation with family reuse detection, double-submit CSRF, guest order linking on email verification, DPDP data export and account deletion, shortlists with public share view, `/account`, `/account/login`, `/shortlist/[token]`, header control, post-purchase offer, `docs/ACCOUNTS.md`).
+- 2026-12-21: Share and content integrity (1.25, Step 26), customer accounts (1.26, Step 27), competitor gap review (Step 28).
+- 2026-12-21: Sharing standard (1.25, Step 26): https canonical links, WhatsApp share without the store number, preview card, copy fallback, no dummy content checks.
+- 2026-12-21: Sharing standards (1.25, Step 26): WhatsApp share without the store number, clickable https URL on its own line, canonical https only, preview image check, copy fallback.
 - 2026-12-21: Implemented Step 25 Full Functional QA & Bug Fix (routed all 14 direct `fetch()` calls and raw `.text()` reads through `api-client.ts` and `admin-client.ts`, added shared Zod + Pydantic Indian phone/field validation in `validation.ts` and `validation.py`, added `FormErrorSummary` and `scripts/check_direct_fetch.py` CI gate, fixed API enquiry/order `whatsapp_url` to read seeded MySQL `site_settings`, added `docs/QA_MATRIX.md`, `docs/TROUBLESHOOTING.md`, `test_validation_step25.py`, and `qa-forms-and-flows.spec.ts`).
 - 2026-12-21: Forms and API standard (1.24) and Step 25: full functional QA matrix. Fixes raw error JSON shown in forms.
 - 2026-12-20: Prompt consolidated, conflicts removed. Media rules now have single owners (folders 1.15 and Step 22, formats 1.23 and Step 24, previews 1.22 and Step 23). Run order added to PROMPT.md.

@@ -349,6 +349,30 @@ export async function submitCustomBrief(payload: {
   return apiJsonPost<EnquiryApiResult>(API_ROUTES.enquiriesCustom, payload);
 }
 
+export type PublicShortlist = {
+  public_id: string;
+  name: string;
+  items: Array<{
+    product_id: number;
+    slug: string;
+    name: string;
+    starting_price_paise: number;
+    thumb_key: string | null;
+  }>;
+};
+
+export async function getPublicShortlist(token: string): Promise<PublicShortlist | null> {
+  try {
+    return await apiRequest<PublicShortlist>(
+      `/api/v1/account/shortlists/public/${encodeURIComponent(token)}`,
+      { cache: "no-store" },
+    );
+  } catch (err) {
+    if (err instanceof ApiError && err.isNotFound) return null;
+    return null;
+  }
+}
+
 export async function sendMarketingEvent(payload: {
   event_name: string;
   event_id: string;

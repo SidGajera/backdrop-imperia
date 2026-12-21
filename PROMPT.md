@@ -211,9 +211,32 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Submit button states: idle, loading (spinner, disabled, no double submit), success (clear confirmation and next step), error. Success redirects or shows a confirmation, and the WhatsApp message link opens with the brief prefilled only after the enquiry saved.
 - Every feature must work end to end with real data, not only render. A feature is done only when a Playwright test drives it through the UI on real MySQL, including its failure paths (invalid input, API down, slow API, duplicate submit).
 
----
+## 1.25 Sharing standards (clickable https links with a working preview)
+- One share module (web/src/lib/share.ts) builds every share URL. Page URLs come from siteUrl() with the canonical path only: always https, canonical host (one of www or non-www, matching the redirect rule), no query string, no hash, no tracking parameters. In production a non https or localhost URL throws at build time. HTTP always redirects once (301) to https with HSTS (1.8).
+- Share targets: native Web Share (navigator.share with title, text and url) shown first on devices that support it, then WhatsApp, Facebook, Telegram, X, Pinterest (product and collection pages only, using the JPEG preview as the image), Email, and Copy link. Plain links only, no third party SDK or widget scripts (privacy, speed, no consent needed).
+- WhatsApp share uses `https://wa.me/?text=<encoded message>` with NO phone number, so the customer chooses who receives it. It must never use whatsappLink(), which opens a chat with the store's own number. Message format: a short sentence, then a blank line, then the full https URL alone on the last line (no trailing punctuation or text after it) so every app turns it into a clickable link and shows the preview card. Same layout for SMS and Email bodies. The store contact buttons keep using whatsappLink().
+- Copy link: navigator.clipboard with a fallback (hidden input and execCommand, or a selectable field) for non secure contexts and old browsers, an aria-live "Link copied" or "Could not copy, press and hold to copy" message, copies the plain https URL only.
+- Preview image: the shared URL's page must serve the full tag set from 1.22 in server rendered HTML (first 100 KB of the response), with an absolute https og:image JPEG 1200x630 under 300 KB, fetchable without cookies, a redirect or login. robots.txt, WAF and bot protection must allow facebookexternalhit, WhatsApp, Twitterbot, LinkedInBot, TelegramBot and Slackbot to fetch both the page and the /media preview image; response time under 3 seconds.
+- Where: product, collection, guide and confirmation (order) pages. The order page shares the store, never customer data. No share buttons on cart, checkout, admin or noindex pages.
+- Accessibility and UX: buttons are 44 px, keyboard operable, labelled ("Share Cute Teddy Backdrop on WhatsApp"), open external targets in a new tab with rel noopener noreferrer, never navigate away from checkout or lose data. Hidden or disabled with a developer warning when the site URL is not a public https URL (previews cannot work on localhost).
+- Tracking: a `share` analytics event with method and content type, consent aware, no personal data. External share endpoints (wa.me, facebook.com/sharer, t.me/share, x.com/intent) are constants in one file that the hardcoded URL check allowlists.
+- Share panel: before sharing, the panel shows a preview card with the page's preview image (the 1200x630 JPEG from 1.22), title, short description and the clickable https URL as a real link, so the customer sees what friends will see. If the title, description, preview image or https URL is missing, the panel is not rendered. Share text is built only from real data (title, size and price when present); missing parts are omitted, never printed as undefined, null, empty brackets or double spaces.
+- No dummy or blank content anywhere: scripts/check_no_dummy fails CI on the strings lorem, undefined, null, NaN, TODO, dummy, example.com, placeholder and [YOUR in source and in crawled HTML, and on href="#", empty href, javascript: links, empty or missing image src, and content images without alt text (decorative images use alt="").
+- Tests: unit tests for URL building (https only, canonical, encoding, URL on its own last line, no store number in the WhatsApp share), a Playwright test that each share link opens the right target with the right encoded text, the copy fallback works, and a crawl that fetches each shareable URL as WhatsApp and Facebook user agents and checks status 200, og tags and the JPEG preview.
 
-# PART 2: STEP PROMPTS (paste one at a time)
+## 1.26 Customer accounts (optional, passwordless first)
+- Guest checkout stays the default. An account is optional, offered after a purchase and in the header, never forced.
+- Sign in and registration are one flow: enter email, receive a 6 digit code or magic link, done. A password is optional in the profile. A Google sign in can be added later. No visible captcha: invisible Turnstile, honeypot and rate limits.
+- Security: codes hashed, 10 minute expiry, single use, 5 attempts then lockout with backoff, limits per email, IP and device, identical responses for existing and new emails (no account enumeration), cookie session (httpOnly, Secure, SameSite=Lax) with rotation, CSRF on writes, logout everywhere, session list, email notice on a new device login.
+- Privacy and consent (DPDP Act): clear notice at sign up, a separate unticked marketing consent, no bundled consent, data export and account deletion in the account area, consent logged with time and version.
+- Account area: orders with status and invoice download, addresses (several, default), Shortlist, recently viewed (only shown when it has items), back in stock requests, reviews for purchased items, profile, communication preferences, delete account.
+- Guest orders link to an account after the email is verified. Phone numbers are verified only through a real OTP provider chosen by the owner (Indian SMS needs DLT registration, WhatsApp OTP needs approved templates), so v1 verifies email and treats phone as contact only.
+- Plain language errors, loading states and mobile friendly forms as in 1.11, 1.14 and 1.24. Customer accounts never share code paths or cookies with admin accounts.
+
+## 1.27 Original identity when reviewing other sites
+- A competitor review is for features and workflow only. Never copy another site's text, images, layout, section names, colors, icons, code or product photos. Every feature gets our own wording, structure and visual treatment from our brand tokens, and a written note in docs/COMPETITOR_REVIEW.md (feature, their approach, our different approach).
+- Never copy their faults either (visible template errors, zero or blank prices, empty modules, sold out items filling grids, claims we cannot prove). Never claim certificates, awards, numbers or reviews we do not have.
+- Cash on delivery and tiered bulk discounts are business decisions: build them behind admin switches that are off by default.
 
 ## Recommended run order (read this first)
 Steps 1 to 14 are the base build. After that, run in this order so no step builds something a later step removes:
@@ -224,7 +247,7 @@ Steps 1 to 14 are the base build. After that, run in this order so no step build
 5. Step 23 (link previews for every URL, WhatsApp number).
 6. Step 18 (conversion pass and pagination), then Step 19 (responsive), then Step 21 (icons), then Step 20 (assets and errors).
 7. Audit fixes, then Final review.
-Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
+Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Then Step 26 (share and no dummy content), Step 27 (customer accounts), Step 28 (competitor gap review and original features). Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
 Which rule wins: image formats and sizes (1.23, Step 24), folder names and layout (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20).
 
 
@@ -631,6 +654,66 @@ D. VERIFY AND REPORT
 - Deliver: the completed docs/QA_MATRIX.md, the failure list with root causes, before and after screenshots of the custom size form with an empty phone, an invalid phone and a valid phone, the number of tests added, and exact command output. Update README.md, docs/TROUBLESHOOTING.md and the PROMPT.md change log in the same commit. Then wait.
 ```
 
+## Step 26: Share links (clickable https URL, preview image, standards)
+```
+STEP 26: SHARING. Read PROMPT.md sections 1.4, 1.8, 1.22, 1.24 and 1.25 first.
+Known bug: "Share on WhatsApp" in components/ui/share-buttons.tsx uses whatsappLink(), which builds a chat link to the store's own number, so the customer's share goes to the store instead of a friend. Other gaps: the URL is appended after a colon at the end of a sentence, copy link fails silently without clipboard permission or on non secure origins, no native share, no feedback for screen readers, and no proof the shared link shows a preview.
+
+A. AUDIT (report first)
+1. List every share or copy link control and which pages show it. Show the exact URL each one produces in production mode (scheme, host, path, query, hash).
+2. Fetch 5 shareable URLs (a product, a collection, a guide, home, an order confirmation) with curl using the WhatsApp, facebookexternalhit and Twitterbot user agents and report status, redirects, og:image URL, image content type, size and time.
+
+B. BUILD
+1. Create web/src/lib/share.ts per 1.25 (canonical https URL, targets, message formats, constants for external endpoints) and rebuild ShareButtons on it: native share first when supported, WhatsApp (wa.me/?text= with no number, URL alone on the last line), Facebook, Telegram, X, Email, Copy link with fallback and aria-live status. Keep the store contact buttons on whatsappLink().
+2. Enforce https and one canonical host: http to https 301 redirect, www or non-www redirect, HSTS, canonical tag matches the share URL. Fail the production build if the site URL is not https.
+3. Add ShareButtons to collection and order confirmation pages as well as product and guide pages. Not on cart, checkout, admin or noindex pages.
+4. Make sure previews work: server rendered tags (1.22), absolute https og:image JPEG, no cookie or login needed, robots.txt and any bot protection allow the preview bots, fast response. Add the share analytics event (consent aware).
+5. Accessibility and responsive: 44 px targets, labels, keyboard use, focus states, layout at 320 to 2560 px, no overlap with the sticky add to bag bar or floating WhatsApp button.
+6. Share panel preview card per 1.25 (preview image, title, description, clickable https URL) and the no dummy content check: write scripts/check_no_dummy, run it over source and over the crawled HTML, fix every hit, and add it to CI.
+
+C. TESTS AND VERIFY
+- Unit and Playwright tests from 1.25 (URL building, WhatsApp share has no store number and the URL is the last line, each target opens the correct URL, copy fallback, native share shown only when supported).
+- A crawl that fetches every shareable URL with WhatsApp, Facebook and Twitter user agents and asserts 200, tags and a valid JPEG preview.
+- Run lint, typecheck, build, the hardcoded URL check, site crawl.
+- After deploy to the public https staging site: paste a product, a collection and a guide URL into WhatsApp, Telegram and the Facebook Sharing Debugger and send me screenshots of the preview cards. Remind me that WhatsApp caches previews, so changed pages need a re scrape.
+- Deliver: the audit table, before and after of the WhatsApp share URL, test output, and screenshots. Update README.md, docs/SEO.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
+## Step 27: Customer login, registration and account area
+```
+STEP 27: CUSTOMER ACCOUNTS. Read PROMPT.md sections 1.8, 1.11, 1.14, 1.24 and 1.26 first. Customer accounts are separate from admin accounts and never reuse admin code paths or cookies.
+A. AUDIT (report first)
+1. What exists today for customers (tables, endpoints, cart and order ownership, guest checkout). List what must change so guest orders can link to an account later.
+B. API
+1. Tables (Alembic, reversible): customers (email unique, email_verified_at, name, optional phone, password_hash nullable, marketing_consent_at, consent_version), customer_sessions, login_codes (hashed, expiry, attempts), customer_addresses, shortlists and shortlist_items, back_in_stock_requests, recently_viewed (or client side with sync), data_export_requests.
+2. Endpoints under /api/v1/account: request code, verify code, magic link, optional password set and login, refresh, logout, logout all, sessions list, profile get and update, addresses CRUD, orders list and detail with invoice download, shortlist CRUD and public share view, back in stock request, delete account, export data. All with the security rules in 1.26, problem details errors, request ids, rate limits and audit of security events.
+3. Link guest orders to the account after email verification (same verified email). Never expose another customer's data (ownership checks on every query, tests for it).
+C. WEB
+1. Header account control, sign in page and modal (email, code, resend timer, friendly errors), optional password, after purchase "save your details" offer, account area routes with loaders and error boundaries, mobile first. Our own design and wording from the brand tokens, not copied from any other store.
+2. Consent: separate unticked marketing checkbox, privacy notice link, consent version logged. Data export and delete account screens with confirmation.
+3. Email templates (code, new device notice, order linked, deletion confirmation) in plain language, sent through one mail service configured by env (no secrets in git).
+D. TESTS AND VERIFY
+- API tests on real MySQL: code expiry, single use, lockout, enumeration safety, ownership isolation, session rotation, CSRF, deletion and export, guest order linking. Playwright: sign in with a code (test mail sink), view orders, add address, shortlist, sign out, delete account, at 390 and 1360 px.
+- Run lint, typecheck, build, crawl, content integrity check. Deliver the endpoint list, screenshots, test output. Update docs/ACCOUNTS.md, README.md, the PROMPT.md change log. Then wait.
+```
+
+## Step 28: Competitor gap review and original features
+```
+STEP 28: FEATURE GAP CLOSURE WITH OUR OWN IDENTITY. Read PROMPT.md sections 1.2, 1.3, 1.17, 1.25, 1.26 and 1.27 first. Reference site for features and workflow only: backdropindia.in. Do not copy any text, image, layout, naming, colors, icons or code. The owner has not decided on cash on delivery or tiered bulk discounts, so build them behind admin switches that are OFF by default.
+A. REVIEW (write docs/COMPETITOR_REVIEW.md first)
+1. Visit the reference site and list every feature and workflow: navigation, search, filters, sort, product cards, quick add, product page, size selection, delivery check, cart, checkout, payments, account, wish list, back in stock, recently viewed, reviews, FAQ, policies, blog, newsletter, promo bar, popups, shoppable videos, set builder, footer and trust items. For each: what it does, whether we have it, decision (build, skip, do differently), and our different approach.
+2. List the faults to avoid (visible template errors, zero or blank prices, empty modules, sold out items filling the grid, claims we cannot prove).
+B. BUILD (only what the review marks as build)
+1. Shortlist: save designs, share a link with a client over WhatsApp, with preview image and https link per 1.25.
+2. Shoot Planner: pick the shoot type, enter the wall or room size, get suggested backdrop sizes and designs with an explanation. Original flow and wording.
+3. Back in stock request (email, with consent), recently viewed (only shows when it has items), quick add with size picker on cards, newsletter with double opt in, reviews page with verified reviews only, guides, FAQ, rotating promo bar fed only by real dated offers in admin, a single polite first order offer popup (consent aware, once per visit, easy to close, no dark patterns).
+4. Optional switches in admin settings, off by default: cash on delivery with a maximum order amount, tiered bulk discount. Both must show clear totals and rules before payment.
+5. Hide sold out products from default listing order (show them last or behind a filter) and never show empty modules.
+C. TESTS AND VERIFY
+- Playwright flows for each new feature, content integrity crawl, a11y and responsive checks, tests on real MySQL.
+- Deliver docs/COMPETITOR_REVIEW.md, screenshots of each new feature at 390 and 1360 px, and exact command output. Update README.md and the PROMPT.md change log. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -649,6 +732,10 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-21: Implemented Step 27 Customer Accounts (`0008_customer_accounts`, isolated `/api/v1/account` + `bi_cust_*` cookies, passwordless 6-digit OTP/magic link + optional password, guest order linking on verified email, DPDP export & delete, shortlists with read-only public share link, `/account`, `/account/login`, `/shortlist/[token]`, header account control, post-purchase save offer, `docs/ACCOUNTS.md`, real-MySQL `test_customer_accounts.py` & Playwright `customer-account.spec.ts`).
+- 2026-12-21: Added 1.26 (passwordless customer accounts, DPDP consent), 1.27 (original identity rule for competitor reviews) and Steps 27 (customer accounts) and 28 (competitor gap review and original features). Share rules stay in 1.25 and Step 26.
+- 2026-12-21: Merged the two sharing drafts into one 1.25 and one Step 26 (clean canonical https URL, wa.me share without the store number, preview card, copy fallback, Pinterest on product and collection pages, no dummy or blank content check). Removed the duplicate sections.
+- 2026-12-21: Added 1.25 sharing standards and Step 26. Fixed rule: WhatsApp share must use wa.me/?text= without the store number (the share button was opening a chat with the store itself). URL on its own last line, https only, canonical host, preview bots allowed, copy fallback, native share.
 - 2026-12-21: Implemented Step 25 Full Functional QA & Bug Fix (fixed systemic raw JSON form error bug via `api-client.ts`/`admin-client.ts` + hardened `error-map.ts`, added shared Zod + Pydantic Indian phone normalization rejecting bare `+91`, fixed API enquiry/order `whatsapp_url` to read MySQL `site_settings`, added `scripts/check_direct_fetch.py` CI gate, `docs/QA_MATRIX.md`, `docs/TROUBLESHOOTING.md`, `api/tests/test_validation_step25.py`, and `web/tests/e2e/qa-forms-and-flows.spec.ts` `4/4` passed).
 - 2026-12-21: Added 1.24 (all API calls through api-client, no raw error text in the UI, shared validation, phone normalization) and Step 25 (full functional QA matrix and bug fix). Reason: custom size form showed raw JSON validation error; same pattern found in contact, studio, checkout and add to bag.
 - 2026-12-20: Second consolidation pass: removed leftover conflicts (media_variants index example, grey placeholder rule in 1.2 versus 1.16, srcset in 1.18 and Step 19 versus the single image rule in 1.23, lucide-only icon rule versus 1.20) and marked superseded change log entries.

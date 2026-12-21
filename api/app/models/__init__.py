@@ -12,7 +12,19 @@ from app.models.catalog import (
     StoredFile,
     Style,
 )
-from app.models.customer import Address, Cart, CartItem, Customer
+from app.models.customer import (
+    Address,
+    BackInStockRequest,
+    Cart,
+    CartItem,
+    Customer,
+    CustomerSecurityEvent,
+    CustomerSession,
+    DataExportRequest,
+    LoginCode,
+    Shortlist,
+    ShortlistItem,
+)
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
 from app.models.order import Coupon, Order, OrderItem, OrderNote, OrderRefund, Payment, Review
 from app.models.telemetry import AnalyticsEvent, Notification

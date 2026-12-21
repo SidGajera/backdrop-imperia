@@ -14,6 +14,7 @@ WEB_SRC = REPO_ROOT / "web" / "src"
 
 FETCH_ALLOWLIST = {
     "web/src/lib/api-client.ts",
+    "web/src/lib/account-client.ts",
     "web/src/lib/admin-client.ts",
     "web/src/proxy.ts",
 }
