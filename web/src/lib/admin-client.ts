@@ -1,14 +1,24 @@
 import { API_ROUTES } from "@/lib/api-routes";
+import { parseProblemDetails, type FieldValidationError } from "@/lib/error-map";
 import { apiUrl } from "@/lib/urls";
 
 const CSRF_COOKIE_NAME = "bi_admin_csrf";
 
 export class AdminApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  fieldErrors: FieldValidationError[];
+  requestId: string | null;
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors: FieldValidationError[] = [],
+    requestId: string | null = null,
+  ) {
     super(message);
     this.name = "AdminApiError";
     this.status = status;
+    this.fieldErrors = fieldErrors;
+    this.requestId = requestId;
   }
 }
 
@@ -77,14 +87,14 @@ export async function adminFetch<T>(
   }
 
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
-    } catch {
-      // keep fallback detail
-    }
-    throw new AdminApiError(res.status, detail);
+    const rawBody = await res.json().catch(() => null);
+    const problem = parseProblemDetails(
+      rawBody,
+      res.status,
+      res.headers.get("x-request-id"),
+      res.headers.get("retry-after"),
+    );
+    throw new AdminApiError(res.status, problem.detail, problem.errors ?? [], problem.request_id);
   }
 
   if (res.status === 204) return undefined as T;

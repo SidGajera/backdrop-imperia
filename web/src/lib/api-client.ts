@@ -20,6 +20,95 @@ export type ProductSort = NonNullable<
 export type CatalogFacets = components["schemas"]["CatalogFacets"];
 export type MediaAssetResponse = components["schemas"]["MediaAssetResponse"];
 
+export type EnquiryApiResult = {
+  status: string;
+  reference_id: number | null;
+  whatsapp_url: string;
+  email_status: string;
+  message: string;
+};
+
+export type CartItem = {
+  id: number;
+  product_id: number;
+  product_slug: string;
+  product_name: string;
+  variant_id: number;
+  sku: string;
+  size_label: string;
+  quantity: number;
+  unit_price_paise: number;
+  line_total_paise: number;
+  media_key: string | null;
+  media_alt: string | null;
+};
+
+export type CartState = {
+  items: CartItem[];
+  item_count: number;
+  subtotal_paise: number;
+  shipping_paise: number;
+  total_paise: number;
+};
+
+export type CheckoutPayload = {
+  customer_name: string;
+  customer_phone: string;
+  customer_email?: string;
+  address_line1: string;
+  address_line2?: string;
+  city: string;
+  state: string;
+  pin_code: string;
+  gstin?: string;
+  payment_method: "razorpay" | "whatsapp_enquiry";
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  fbclid?: string;
+  gclid?: string;
+};
+
+export type CheckoutApiResponse = {
+  order: {
+    order_number: string;
+    status: string;
+    payment_method: string;
+    total_paise: number;
+  };
+  razorpay_order_id: string | null;
+  razorpay_key_id: string | null;
+  razorpay_amount_paise: number | null;
+  razorpay_mode: string | null;
+};
+
+export type OrderData = {
+  order_number: string;
+  invoice_number: string | null;
+  status: string;
+  payment_method: string;
+  subtotal_paise: number;
+  shipping_paise: number;
+  total_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  igst_paise: number;
+  place_of_supply: string | null;
+  whatsapp_url: string | null;
+  invoice_url: string;
+};
+
+export type SuggestResponse = {
+  products: Array<{
+    slug: string;
+    name: string;
+    occasion: string;
+    starting_price_paise: number;
+    image_url: string | null;
+  }>;
+  collections: Array<{ slug: string; name: string }>;
+};
+
 export type ProductQueryParams = {
   q?: string;
   occasion?: string[];
@@ -44,6 +133,7 @@ export class ApiError extends Error {
     public readonly requestId: string | null = null,
     public readonly code: string = "http_error",
     public readonly fieldErrors: FieldValidationError[] = [],
+    public readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -60,7 +150,7 @@ export function getApiBaseUrl(): string {
   return getBrowserApiBaseUrl();
 }
 
-async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -81,23 +171,38 @@ async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const headerReqId = response.headers.get("x-request-id");
+    const retryAfter = response.headers.get("retry-after");
     const contentType = response.headers.get("content-type") ?? "";
     let parsedBody: unknown = null;
     if (contentType.includes("json")) {
       parsedBody = await response.json().catch(() => null);
     } else {
-      parsedBody = await response.text().catch(() => response.statusText);
+      parsedBody = await response.text().catch(() => null);
     }
-    const problem = parseProblemDetails(parsedBody, response.status, headerReqId);
+    const problem = parseProblemDetails(parsedBody, response.status, headerReqId, retryAfter);
     throw new ApiError(
       response.status,
       problem.detail,
       problem.request_id,
       problem.code,
       problem.errors ?? [],
+      problem.retry_after_seconds ?? null,
     );
   }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
   return (await response.json()) as T;
+}
+
+function apiJsonPost<T>(path: string, payload: unknown, init?: RequestInit): Promise<T> {
+  return apiRequest<T>(path, {
+    ...init,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...init?.headers },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function formatInrFromPaise(paise: number): string {
@@ -106,14 +211,14 @@ export function formatInrFromPaise(paise: number): string {
 }
 
 export async function listCollections(init?: RequestInit): Promise<CollectionSummary[]> {
-  return apiGet<CollectionSummary[]>(API_ROUTES.collections, init);
+  return apiRequest<CollectionSummary[]>(API_ROUTES.collections, init);
 }
 
 export async function getCollection(
   slug: string,
   init?: RequestInit,
 ): Promise<CollectionDetail> {
-  return apiGet<CollectionDetail>(API_ROUTES.collection(slug), init);
+  return apiRequest<CollectionDetail>(API_ROUTES.collection(slug), init);
 }
 
 export async function listProducts(
@@ -143,9 +248,113 @@ export async function listProducts(
   if (params.page_size !== undefined) search.set("page_size", String(params.page_size));
 
   const qs = search.toString();
-  return apiGet<ProductListResponse>(`/api/v1/products${qs ? `?${qs}` : ""}`, init);
+  return apiRequest<ProductListResponse>(`${API_ROUTES.products}${qs ? `?${qs}` : ""}`, init);
 }
 
 export async function getProduct(slug: string, init?: RequestInit): Promise<ProductDetail> {
-  return apiGet<ProductDetail>(`/api/v1/products/${encodeURIComponent(slug)}`, init);
+  return apiRequest<ProductDetail>(API_ROUTES.product(slug), init);
+}
+
+export async function suggestProducts(term: string): Promise<SuggestResponse> {
+  return apiRequest<SuggestResponse>(API_ROUTES.productsSuggest(term));
+}
+
+export async function listMediaAssets(init?: RequestInit): Promise<MediaAssetResponse[]> {
+  return apiRequest<MediaAssetResponse[]>(API_ROUTES.mediaAssets, init);
+}
+
+export async function getCart(init?: RequestInit): Promise<CartState> {
+  return apiRequest<CartState>(API_ROUTES.cart, {
+    credentials: "include",
+    cache: "no-store",
+    ...init,
+  });
+}
+
+export async function addCartItem(variantId: number, quantity = 1): Promise<CartState> {
+  return apiJsonPost<CartState>(
+    API_ROUTES.cartItems,
+    { variant_id: variantId, quantity },
+    { credentials: "include" },
+  );
+}
+
+export async function updateCartItem(itemId: number, quantity: number): Promise<CartState> {
+  return apiRequest<CartState>(API_ROUTES.cartItem(itemId), {
+    method: quantity <= 0 ? "DELETE" : "PATCH",
+    credentials: "include",
+    headers: quantity <= 0 ? undefined : { "Content-Type": "application/json" },
+    body: quantity <= 0 ? undefined : JSON.stringify({ quantity }),
+  });
+}
+
+export async function submitCheckout(payload: CheckoutPayload): Promise<CheckoutApiResponse> {
+  return apiJsonPost<CheckoutApiResponse>(API_ROUTES.checkout, payload, {
+    credentials: "include",
+  });
+}
+
+export async function completeRazorpayTestPayment(orderNumber: string): Promise<void> {
+  await apiRequest<unknown>(API_ROUTES.razorpayTestComplete(orderNumber), {
+    method: "POST",
+  });
+}
+
+export async function getOrderByNumber(orderNumber: string): Promise<OrderData | null> {
+  if (!orderNumber) return null;
+  try {
+    return await apiRequest<OrderData>(API_ROUTES.order(orderNumber), {
+      cache: "no-store",
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.isNotFound) return null;
+    throw err;
+  }
+}
+
+export async function submitContactMessage(payload: {
+  name: string;
+  phone: string;
+  email?: string;
+  message: string;
+  website?: string;
+}): Promise<EnquiryApiResult> {
+  return apiJsonPost<EnquiryApiResult>(API_ROUTES.enquiriesContact, payload);
+}
+
+export async function submitStudioEnquiry(payload: {
+  name: string;
+  phone: string;
+  studio_name?: string;
+  city?: string;
+  set_tier: string;
+  floor_sizes?: string;
+  themes_notes?: string;
+  website?: string;
+}): Promise<EnquiryApiResult> {
+  return apiJsonPost<EnquiryApiResult>(API_ROUTES.enquiriesStudio, payload);
+}
+
+export async function submitCustomBrief(payload: {
+  name?: string;
+  phone: string;
+  theme_or_design: string;
+  width_ft: string;
+  height_ft: string;
+  shoot_date?: string;
+  city: string;
+  notes?: string;
+  website?: string;
+}): Promise<EnquiryApiResult> {
+  return apiJsonPost<EnquiryApiResult>(API_ROUTES.enquiriesCustom, payload);
+}
+
+export async function sendMarketingEvent(payload: {
+  event_name: string;
+  event_id: string;
+  consent_granted: boolean;
+  source_url: string;
+  params: Record<string, unknown>;
+}): Promise<void> {
+  await apiJsonPost<unknown>(API_ROUTES.marketingEvents, payload);
 }

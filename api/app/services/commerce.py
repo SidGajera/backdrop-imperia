@@ -3,7 +3,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from app.core.config import Settings
 from app.integrations.razorpay import (
@@ -191,8 +191,14 @@ def remove_cart_item(session: Session, cart: Cart, item_id: int) -> Cart:
     return get_or_create_active_cart(session, cart.session_token)
 
 
-def _build_whatsapp_order_url(order: Order, settings: Settings) -> str:
-    digits = "".join(ch for ch in settings.owner_whatsapp_number if ch.isdigit())
+def _build_whatsapp_order_url(
+    order: Order,
+    settings: Settings,
+    session: Session | None = None,
+) -> str:
+    from app.integrations.notifications import resolve_owner_whatsapp_digits
+
+    digits = resolve_owner_whatsapp_digits(settings, session)
     root = settings.whatsapp_share_base_url.rstrip("/")
     base = f"{root}/{digits}" if digits else f"{root}/"
     item_lines = ", ".join(
@@ -235,7 +241,7 @@ def to_order_summary(order: Order, settings: Settings) -> OrderSummaryOut:
             )
             for i in order.items
         ],
-        whatsapp_url=_build_whatsapp_order_url(order, settings),
+        whatsapp_url=_build_whatsapp_order_url(order, settings, object_session(order)),
         invoice_url=f"{settings.api_v1_prefix}/orders/{order.order_number}/invoice.pdf",
         created_at=order.created_at,
     )

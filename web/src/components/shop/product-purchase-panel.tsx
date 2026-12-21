@@ -10,8 +10,9 @@ import { Icon } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
 import { trackMarketingEvent } from "@/lib/analytics";
 import {
+  ApiError,
+  addCartItem,
   formatInrFromPaise,
-  getApiBaseUrl,
   type ProductDetail,
 } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
@@ -68,25 +69,11 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
   }, [product.slug, product.name, product.starting_price_paise]);
 
   async function handleAddToBag() {
-    if (!selectedVariant) return;
+    if (!selectedVariant || adding) return;
     setAdding(true);
     setFeedback(null);
     try {
-      const response = await fetch(`${getApiBaseUrl()}/api/v1/cart/items`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          variant_id: selectedVariant.id,
-          quantity: 1,
-        }),
-      });
-      if (!response.ok) {
-        const text = await response.text().catch(() => "Could not add item to bag.");
-        setFeedback({ kind: "error", text: text || "Could not add item to bag." });
-        return;
-      }
-      const cart = (await response.json()) as { item_count: number };
+      const cart = await addCartItem(selectedVariant.id, 1);
       window.dispatchEvent(
         new CustomEvent("bi-cart-updated", { detail: { count: cart.item_count } }),
       );
@@ -102,10 +89,13 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
         kind: "ok",
         text: `Added ${product.name} (${selectedVariant.size_label}) to your bag.`,
       });
-    } catch {
+    } catch (err) {
       setFeedback({
         kind: "error",
-        text: "Could not reach the store server. Please try again.",
+        text:
+          err instanceof ApiError
+            ? err.message
+            : "Could not add item to bag. Please try again.",
       });
     } finally {
       setAdding(false);

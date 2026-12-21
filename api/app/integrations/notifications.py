@@ -5,13 +5,35 @@ import smtplib
 from email.message import EmailMessage
 from urllib.parse import quote
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.core.config import Settings
+from app.models.user import SiteSetting
 
 logger = logging.getLogger(__name__)
 
 
-def build_owner_whatsapp_link(settings: Settings, message: str) -> str:
-    digits = "".join(ch for ch in settings.owner_whatsapp_number if ch.isdigit())
+def resolve_owner_whatsapp_digits(settings: Settings, db: Session | None = None) -> str:
+    raw = settings.owner_whatsapp_number
+    if db is not None:
+        db_val = db.scalar(
+            select(SiteSetting.value_text).where(SiteSetting.setting_key == "whatsapp_number")
+        )
+        if db_val and db_val.strip():
+            raw = db_val.strip()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10:
+        digits = f"91{digits}"
+    return digits
+
+
+def build_owner_whatsapp_link(
+    settings: Settings,
+    message: str,
+    db: Session | None = None,
+) -> str:
+    digits = resolve_owner_whatsapp_digits(settings, db)
     root = settings.whatsapp_share_base_url.rstrip("/")
     base = f"{root}/{digits}" if digits else f"{root}/"
     return f"{base}?text={quote(message)}"

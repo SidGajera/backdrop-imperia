@@ -2,61 +2,44 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buttonClasses } from "@/components/ui/button";
+import { FormErrorSummary, type FormErrorState } from "@/components/ui/form-feedback";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { MediaImage } from "@/components/ui/media-image";
 import { readAttribution, trackMarketingEvent } from "@/lib/analytics";
-import { formatInrFromPaise, getApiBaseUrl } from "@/lib/api-client";
+import {
+  ApiError,
+  completeRazorpayTestPayment,
+  formatInrFromPaise,
+  getCart,
+  submitCheckout,
+  type CartState,
+  type CheckoutApiResponse,
+} from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { siteConfig } from "@/lib/site-config";
-
-type CartItem = {
-  id: number;
-  product_id: number;
-  product_slug: string;
-  product_name: string;
-  variant_id: number;
-  sku: string;
-  size_label: string;
-  quantity: number;
-  unit_price_paise: number;
-  line_total_paise: number;
-  media_key: string | null;
-  media_alt: string | null;
-};
-
-type CartState = {
-  items: CartItem[];
-  item_count: number;
-  subtotal_paise: number;
-  shipping_paise: number;
-  total_paise: number;
-};
-
-type CheckoutApiResponse = {
-  order: {
-    order_number: string;
-    status: string;
-    payment_method: string;
-    total_paise: number;
-  };
-  razorpay_order_id: string | null;
-  razorpay_key_id: string | null;
-  razorpay_amount_paise: number | null;
-  razorpay_mode: string | null;
-};
+import {
+  checkoutFormSchema,
+  extractApiFieldErrors,
+  extractZodFieldErrors,
+  focusFirstInvalidField,
+  type FieldErrorsMap,
+} from "@/lib/validation";
 
 export function CheckoutView() {
+  const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
   const [cart, setCart] = useState<CartState | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<FormErrorState | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrorsMap>({});
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("+91");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [addressLine1, setAddressLine1] = useState("");
   const [city, setCity] = useState("Surat");
   const [stateName, setStateName] = useState("Gujarat");
@@ -66,16 +49,19 @@ export function CheckoutView() {
 
   const [pendingSimOrder, setPendingSimOrder] = useState<CheckoutApiResponse | null>(null);
 
+  function clearField(field: string) {
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
-    fetch(`${getApiBaseUrl()}/api/v1/cart`, {
-      credentials: "include",
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Failed");
-        return (await res.json()) as CartState;
-      })
+    getCart()
       .then((data) => {
         if (!cancelled) {
           setCart(data);
@@ -88,8 +74,17 @@ export function CheckoutView() {
           }
         }
       })
-      .catch(() => {
-        if (!cancelled) setError("Could not load your bag for checkout.");
+      .catch((err) => {
+        if (!cancelled) {
+          setFormError({
+            summary:
+              err instanceof ApiError
+                ? err.message
+                : "Could not load your bag for checkout. Please try again.",
+            requestId: err instanceof ApiError ? err.requestId : null,
+            status: err instanceof ApiError ? err.status : undefined,
+          });
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -101,9 +96,29 @@ export function CheckoutView() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
-    setError(null);
+    if (submitting) return;
+    setFormError(null);
 
+    const parsed = checkoutFormSchema.safeParse({
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      customer_email: customerEmail,
+      address_line1: addressLine1,
+      city,
+      state: stateName,
+      pin_code: pinCode,
+      gstin,
+    });
+    if (!parsed.success) {
+      const errs = extractZodFieldErrors(parsed);
+      setFieldErrors(errs);
+      setFormError({ summary: "Please check the highlighted fields and try again." });
+      focusFirstInvalidField(formRef.current, errs);
+      return;
+    }
+
+    setFieldErrors({});
+    setSubmitting(true);
     try {
       const params = new URLSearchParams(window.location.search);
       const storedAttr = readAttribution();
@@ -112,34 +127,23 @@ export function CheckoutView() {
         currency: "INR",
         value: (cart?.total_paise ?? 0) / 100,
       });
-      const res = await fetch(`${getApiBaseUrl()}/api/v1/checkout`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_name: customerName,
-          customer_phone: customerPhone,
-          address_line1: addressLine1,
-          city,
-          state: stateName,
-          pin_code: pinCode,
-          gstin: gstin.trim() || undefined,
-          payment_method: paymentMethod,
-          utm_source: params.get("utm_source") ?? storedAttr.utm_source ?? undefined,
-          utm_medium: params.get("utm_medium") ?? storedAttr.utm_medium ?? undefined,
-          utm_campaign: params.get("utm_campaign") ?? storedAttr.utm_campaign ?? undefined,
-          fbclid: params.get("fbclid") ?? storedAttr.fbclid ?? undefined,
-          gclid: params.get("gclid") ?? storedAttr.gclid ?? undefined,
-        }),
+      const data = await submitCheckout({
+        customer_name: parsed.data.customer_name,
+        customer_phone: parsed.data.customer_phone,
+        customer_email: parsed.data.customer_email || undefined,
+        address_line1: parsed.data.address_line1,
+        city: parsed.data.city,
+        state: parsed.data.state,
+        pin_code: parsed.data.pin_code,
+        gstin: parsed.data.gstin || undefined,
+        payment_method: paymentMethod,
+        utm_source: params.get("utm_source") ?? storedAttr.utm_source ?? undefined,
+        utm_medium: params.get("utm_medium") ?? storedAttr.utm_medium ?? undefined,
+        utm_campaign: params.get("utm_campaign") ?? storedAttr.utm_campaign ?? undefined,
+        fbclid: params.get("fbclid") ?? storedAttr.fbclid ?? undefined,
+        gclid: params.get("gclid") ?? storedAttr.gclid ?? undefined,
       });
 
-      if (!res.ok) {
-        const msg = await res.text().catch(() => "Checkout failed.");
-        setError(msg || "Could not place your order. Please check the fields and try again.");
-        return;
-      }
-
-      const data = (await res.json()) as CheckoutApiResponse;
       window.dispatchEvent(new CustomEvent("bi-cart-updated", { detail: { count: 0 } }));
 
       if (paymentMethod === "whatsapp_enquiry") {
@@ -160,35 +164,34 @@ export function CheckoutView() {
         return;
       }
 
-      // Live/test Razorpay Checkout script flow can be invoked here when real keys are configured.
       void trackMarketingEvent("purchase", {
         transaction_id: data.order.order_number,
         currency: "INR",
         value: data.order.total_paise / 100,
       });
       router.push(`/confirmed?order=${encodeURIComponent(data.order.order_number)}`);
-    } catch {
-      setError("Could not reach the server. Please try again.");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const apiFields = extractApiFieldErrors(err);
+        if (Object.keys(apiFields).length > 0) {
+          setFieldErrors(apiFields);
+          focusFirstInvalidField(formRef.current, apiFields);
+        }
+        setFormError({ summary: err.message, requestId: err.requestId, status: err.status });
+      } else {
+        setFormError({ summary: "Could not place your order. Please try again." });
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
   async function completeTestPayment() {
-    if (!pendingSimOrder) return;
+    if (!pendingSimOrder || submitting) return;
     setSubmitting(true);
-    setError(null);
+    setFormError(null);
     try {
-      const res = await fetch(
-        `${getApiBaseUrl()}/api/v1/payments/razorpay/test-complete/${encodeURIComponent(
-          pendingSimOrder.order.order_number,
-        )}`,
-        { method: "POST" },
-      );
-      if (!res.ok) {
-        setError("Test payment verification failed.");
-        return;
-      }
+      await completeRazorpayTestPayment(pendingSimOrder.order.order_number);
       void trackMarketingEvent("purchase", {
         transaction_id: pendingSimOrder.order.order_number,
         currency: "INR",
@@ -197,8 +200,12 @@ export function CheckoutView() {
       router.push(
         `/confirmed?order=${encodeURIComponent(pendingSimOrder.order.order_number)}`,
       );
-    } catch {
-      setError("Could not complete test payment.");
+    } catch (err) {
+      setFormError({
+        summary: err instanceof ApiError ? err.message : "Could not complete test payment.",
+        requestId: err instanceof ApiError ? err.requestId : null,
+        status: err instanceof ApiError ? err.status : undefined,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -226,10 +233,10 @@ export function CheckoutView() {
           below verifies an HMAC-SHA256 payment signature on the backend and marks
           the order paid.
         </p>
-        {error ? (
-          <p role="alert" className="mt-4 font-body text-[14px] text-error">
-            {error}
-          </p>
+        {formError ? (
+          <div className="mt-4">
+            <FormErrorSummary error={formError} />
+          </div>
         ) : null}
         <div className="mt-6 flex flex-wrap gap-3">
           <button
@@ -269,7 +276,12 @@ export function CheckoutView() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={handleSubmit}
+      className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12"
+    >
       <div className="space-y-10 lg:col-span-8">
         <section className="border-t border-rule pt-6">
           <h2 className="font-display text-[30px] font-medium leading-none text-ink">
@@ -277,19 +289,46 @@ export function CheckoutView() {
           </h2>
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
+              name="customer_name"
               label="Full name"
               required
+              autoComplete="name"
               placeholder="Your name"
               value={customerName}
-              onChange={(event) => setCustomerName(event.target.value)}
+              error={fieldErrors.customer_name}
+              onChange={(event) => {
+                setCustomerName(event.target.value);
+                clearField("customer_name");
+              }}
             />
             <Input
+              name="customer_phone"
               label="WhatsApp number"
               required
               type="tel"
-              placeholder="+91"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="+91 98765 43210"
               value={customerPhone}
-              onChange={(event) => setCustomerPhone(event.target.value)}
+              error={fieldErrors.customer_phone}
+              onChange={(event) => {
+                setCustomerPhone(event.target.value);
+                clearField("customer_phone");
+              }}
+            />
+            <Input
+              name="customer_email"
+              label="Email for invoice (optional)"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={customerEmail}
+              error={fieldErrors.customer_email}
+              containerClassName="sm:col-span-2"
+              onChange={(event) => {
+                setCustomerEmail(event.target.value);
+                clearField("customer_email");
+              }}
             />
           </div>
         </section>
@@ -300,38 +339,67 @@ export function CheckoutView() {
           </h2>
           <div className="mt-5 space-y-4">
             <Input
+              name="address_line1"
               label="Address"
               required
+              autoComplete="street-address"
               placeholder="House, street, area"
               value={addressLine1}
-              onChange={(event) => setAddressLine1(event.target.value)}
+              error={fieldErrors.address_line1}
+              onChange={(event) => {
+                setAddressLine1(event.target.value);
+                clearField("address_line1");
+              }}
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Input
+                name="city"
                 label="City"
                 required
+                autoComplete="address-level2"
                 value={city}
-                onChange={(event) => setCity(event.target.value)}
+                error={fieldErrors.city}
+                onChange={(event) => {
+                  setCity(event.target.value);
+                  clearField("city");
+                }}
               />
               <Input
+                name="state"
                 label="State"
                 required
+                autoComplete="address-level1"
                 value={stateName}
-                onChange={(event) => setStateName(event.target.value)}
+                error={fieldErrors.state}
+                onChange={(event) => {
+                  setStateName(event.target.value);
+                  clearField("state");
+                }}
               />
               <Input
+                name="pin_code"
                 label="PIN code"
                 required
                 inputMode="numeric"
+                autoComplete="postal-code"
                 value={pinCode}
-                onChange={(event) => setPinCode(event.target.value)}
+                error={fieldErrors.pin_code}
+                onChange={(event) => {
+                  setPinCode(event.target.value);
+                  clearField("pin_code");
+                }}
               />
             </div>
             <Input
+              name="gstin"
               label="GSTIN (optional)"
               placeholder="For studio tax invoice"
               value={gstin}
-              onChange={(event) => setGstin(event.target.value)}
+              error={fieldErrors.gstin}
+              onChange={(event) => {
+                setGstin(event.target.value);
+                clearField("gstin");
+              }}
             />
           </div>
         </section>
@@ -437,10 +505,10 @@ export function CheckoutView() {
             </div>
           </dl>
 
-          {error ? (
-            <p role="alert" className="mt-4 font-body text-[13.5px] text-error">
-              {error}
-            </p>
+          {formError ? (
+            <div className="mt-4">
+              <FormErrorSummary error={formError} />
+            </div>
           ) : null}
 
           <button

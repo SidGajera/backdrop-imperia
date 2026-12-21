@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "@/lib/api-client";
+import { sendMarketingEvent } from "@/lib/api-client";
 
 export const CONSENT_STORAGE_KEY = "bi_marketing_consent";
 export const ATTRIBUTION_STORAGE_KEY = "bi_attribution";
@@ -111,16 +111,12 @@ export async function trackMarketingEvent(
   }
 
   try {
-    await fetch(`${getApiBaseUrl()}/api/v1/marketing/events`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        event_name: eventName,
-        event_id: eventId,
-        consent_granted: true,
-        source_url: window.location.href,
-        params,
-      }),
+    await sendMarketingEvent({
+      event_name: eventName,
+      event_id: eventId,
+      consent_granted: true,
+      source_url: window.location.href,
+      params,
     });
   } catch {
     // Non-blocking analytics send.

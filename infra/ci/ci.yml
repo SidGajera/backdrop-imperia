@@ -123,6 +123,9 @@ jobs:
       - name: WhatsApp single-source check
         run: python3 scripts/check_whatsapp_number.py
 
+      - name: Direct fetch and raw .text() check (PROMPT.md 1.24)
+        run: python3 scripts/check_direct_fetch.py
+
       - name: Release placeholder check (fails on main if "[YOUR" remains)
         working-directory: web
         if: github.ref == 'refs/heads/main'

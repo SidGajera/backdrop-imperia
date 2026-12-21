@@ -1,7 +1,13 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.validation import (
+    normalize_indian_phone,
+    validate_optional_email,
+    validate_pin_code,
+)
 
 
 class CartItemAddRequest(BaseModel):
@@ -38,13 +44,13 @@ class CartOut(BaseModel):
 
 class CheckoutRequest(BaseModel):
     customer_name: str = Field(min_length=2, max_length=160)
-    customer_phone: str = Field(min_length=8, max_length=24)
+    customer_phone: str = Field(max_length=24)
     customer_email: str | None = Field(default=None, max_length=254)
     address_line1: str = Field(min_length=4, max_length=255)
     address_line2: str | None = Field(default=None, max_length=255)
     city: str = Field(min_length=2, max_length=100)
     state: str = Field(min_length=2, max_length=100)
-    pin_code: str = Field(min_length=4, max_length=16)
+    pin_code: str = Field(max_length=16)
     gstin: str | None = Field(default=None, max_length=20)
     payment_method: Literal["razorpay", "whatsapp_enquiry"] = "razorpay"
     notes: str | None = Field(default=None, max_length=500)
@@ -54,6 +60,21 @@ class CheckoutRequest(BaseModel):
     fbclid: str | None = Field(default=None, max_length=255)
     gclid: str | None = Field(default=None, max_length=255)
     marketing_consent: bool = False
+
+    @field_validator("customer_phone")
+    @classmethod
+    def _validate_customer_phone(cls, value: str) -> str:
+        return normalize_indian_phone(value)
+
+    @field_validator("customer_email")
+    @classmethod
+    def _validate_customer_email(cls, value: str | None) -> str | None:
+        return validate_optional_email(value)
+
+    @field_validator("pin_code")
+    @classmethod
+    def _validate_pin_code(cls, value: str) -> str:
+        return validate_pin_code(value)
 
 
 class OrderItemOut(BaseModel):

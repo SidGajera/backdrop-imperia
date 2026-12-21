@@ -204,6 +204,13 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - scripts/verify_media checks that every photo has exactly original, main and thumb, that no duplicate format exists, and reports the disk saved. Folder naming and database rules stay as in 1.15 and 1.21.
 - If a future need appears (for example AVIF for speed), it replaces WebP everywhere through one migration, never added next to it.
 
+## 1.24 Forms, API calls and functional correctness
+- Every browser call to the API goes through the single api-client (typed, with the error mapper in lib/error-map.ts). No component may call fetch() on an API route directly, and no component may ever display a raw response body, JSON, status text, stack trace or request id as a field message. A lint rule or CI check fails the build on `fetch(` to API routes outside api-client and on `.text()` or `.json()` results rendered to the UI.
+- Error display: a 422 shows a plain sentence per field next to that field (red border, aria-invalid, aria-describedby, focus moves to the first invalid field) plus one short summary; other errors use the friendly message from error-map; 429 says how long to wait; 5xx shows "something went wrong, try again" with the request id in small print only for 5xx. Data typed by the customer is never lost on error.
+- Validation lives in one shared schema per form (zod on the web, Pydantic on the API) with the same rules and messages, checked on the client before submit and again on the server. Phone: Indian mobile numbers, accept +91, 91, 0 or plain 10 digits with spaces or dashes, normalize to +91XXXXXXXXXX before sending, never submit the bare "+91" prefix. Email, PIN code (6 digits, lookup), width and height (positive numbers, sensible limits), shoot date (date picker, not past), message length limits.
+- Submit button states: idle, loading (spinner, disabled, no double submit), success (clear confirmation and next step), error. Success redirects or shows a confirmation, and the WhatsApp message link opens with the brief prefilled only after the enquiry saved.
+- Every feature must work end to end with real data, not only render. A feature is done only when a Playwright test drives it through the UI on real MySQL, including its failure paths (invalid input, API down, slow API, duplicate submit).
+
 ---
 
 # PART 2: STEP PROMPTS (paste one at a time)
@@ -217,7 +224,7 @@ Steps 1 to 14 are the base build. After that, run in this order so no step build
 5. Step 23 (link previews for every URL, WhatsApp number).
 6. Step 18 (conversion pass and pagination), then Step 19 (responsive), then Step 21 (icons), then Step 20 (assets and errors).
 7. Audit fixes, then Final review.
-Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
+Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
 Which rule wins: image formats and sizes (1.23, Step 24), folder names and layout (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20).
 
 
@@ -594,6 +601,36 @@ D. TESTS AND VERIFY
 - Deliver: the audit table, the consolidate dry run report (files per photo before and after, total GB saved), side by side screenshots at 100 percent zoom of 5 photos (original vs main WebP), and exact command output. Update README.md, docs/MEDIA.md and the PROMPT.md change log in the same commit. Then wait.
 ```
 
+## Step 25: Full functional QA and bug fix (every feature must work)
+```
+STEP 25: FULL FUNCTIONAL QA AND BUG FIX. Read PROMPT.md sections 1.8, 1.11, 1.14, 1.19 and 1.24 first.
+Owner's screenshot: on /custom the form shows the raw API reply ({"type":"urn:backdrop:error:validation_error",...,"field":"body.phone","message":"String should have at least 8 characters"}) because the phone field only contains the prefilled "+91". Cause found by reading the code: the forms call fetch() directly and print res.text(), bypassing lib/error-map.ts. The same pattern exists in contact-form.tsx, studio-enquiry-form.tsx, custom-brief-form.tsx, checkout-view.tsx (line about res.text() on checkout failure) and product-purchase-panel.tsx (add to bag). It is a systemic bug, not one form.
+
+A. FIX THE KNOWN CLASS OF BUGS FIRST
+1. Route every browser API call through api-client (add typed functions for enquiries, cart, checkout, suggest, marketing events). Remove direct fetch() calls to API routes from components. Add a lint or CI check for it (1.24).
+2. Build one shared Form helper and field error component: per field messages from the 422 errors array, aria-invalid, focus on the first invalid field, summary message, 429 wait message, 5xx friendly message, loading and success states, no raw body ever rendered. Apply to every form: contact, studio enquiry, custom brief, checkout (address, phone, email, PIN), newsletter or lead capture if present, admin forms, login, 2FA, review forms.
+3. Shared phone and field validation per 1.24 (zod on web, same rules in Pydantic), normalizing Indian numbers to +91XXXXXXXXXX, rejecting the bare prefix with "Enter your 10 digit WhatsApp number". Same for email, PIN, size and date fields.
+
+B. FEATURE MATRIX (test every row end to end on real MySQL, desktop and mobile)
+Build docs/QA_MATRIX.md with one row per feature: steps, expected result, test file, status (pass or fail). Cover at minimum:
+- Browse: home, header and footer links, search with suggestions and zero results, shop filters (occasion, style, price, size), sort, windowed pagination, collection pages, product page (gallery swipe and zoom, size select, price update, delivery by PIN, share, WhatsApp link with prefilled text).
+- Cart and checkout: add to bag, change quantity, remove, empty cart, coupon valid and invalid, guest checkout, address and PIN lookup, order summary with GST, Razorpay test payment success, failure, cancel, webhook marks paid once (idempotent), invoice PDF downloads, confirmation page, order status page.
+- Forms: contact, studio enquiry, custom size brief (including the screenshot case with only +91, a valid number, an invalid number, a server down case), each saves to MySQL, notifies the owner, and shows a clear success state.
+- Content pages: studios, custom, about, contact, FAQ, policies, guides, 404, 500, sitemap.xml, robots.txt, feeds, llms.txt, RSS.
+- Media and previews: every image loads (naturalWidth above 0), thumb on cards and main in gallery, og and twitter image is a valid JPEG on every URL, WhatsApp number comes only from site-config.
+- Admin: login with 2FA, recovery code, lockout, every CRUD screen (products, variants, collections, media upload with alt text, orders and allowed status changes, enquiries, reviews, redirects, coupons, customers, settings, users), permission matrix per role, audit log entries, logout.
+- Cross cutting: loaders and skeletons, error boundaries, offline and slow API states, double submit protection, keyboard navigation, consent banner blocking tags until accepted, analytics events with event_id, cookies and CSRF.
+
+C. RUN AND FIX
+1. Run the whole matrix with Playwright (Chromium, WebKit, Firefox; 390 px and 1360 px) plus API tests on real MySQL 8.4. Record every failure with steps, expected, actual, screenshot, log line and request id.
+2. Fix every failure at the root cause, add a regression test for each, and rerun until the matrix is all pass. Do not skip, mark flaky, or weaken a test to pass.
+3. Run a log review of API and web server logs during the run: zero unhandled exceptions, zero 5xx, zero console errors, zero failed network requests that are not intentional test cases.
+
+D. VERIFY AND REPORT
+- Run lint, typecheck, API tests on real MySQL, web tests, build, site crawl, verify_media, hardcoded URL check, the fetch check from 1.24. Axe and Lighthouse once at the end on the production build, saved outside git.
+- Deliver: the completed docs/QA_MATRIX.md, the failure list with root causes, before and after screenshots of the custom size form with an empty phone, an invalid phone and a valid phone, the number of tests added, and exact command output. Update README.md, docs/TROUBLESHOOTING.md and the PROMPT.md change log in the same commit. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -612,6 +649,8 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-21: Implemented Step 25 Full Functional QA & Bug Fix (fixed systemic raw JSON form error bug via `api-client.ts`/`admin-client.ts` + hardened `error-map.ts`, added shared Zod + Pydantic Indian phone normalization rejecting bare `+91`, fixed API enquiry/order `whatsapp_url` to read MySQL `site_settings`, added `scripts/check_direct_fetch.py` CI gate, `docs/QA_MATRIX.md`, `docs/TROUBLESHOOTING.md`, `api/tests/test_validation_step25.py`, and `web/tests/e2e/qa-forms-and-flows.spec.ts` `4/4` passed).
+- 2026-12-21: Added 1.24 (all API calls through api-client, no raw error text in the UI, shared validation, phone normalization) and Step 25 (full functional QA matrix and bug fix). Reason: custom size form showed raw JSON validation error; same pattern found in contact, studio, checkout and add to bag.
 - 2026-12-20: Second consolidation pass: removed leftover conflicts (media_variants index example, grey placeholder rule in 1.2 versus 1.16, srcset in 1.18 and Step 19 versus the single image rule in 1.23, lucide-only icon rule versus 1.20) and marked superseded change log entries.
 - 2026-12-20: Consolidated the prompt to remove conflicts and duplicates. Single owners: formats and sizes (1.23, Step 24), folders (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20). Step 16 marked superseded, Step 20 narrowed, Steps 3, 14 and 17 corrected, run order added. Older entries below are history only, the rules above are authoritative.
 - 2026-12-20: Added 1.23 and Step 24: one delivered format (WebP), per photo only original, main and thumb; JPEG only for link previews and feeds on primary photos; AVIF, JPEG and extra widths removed. Replaces the format and width rules in 1.5, 1.19 and Step 20.

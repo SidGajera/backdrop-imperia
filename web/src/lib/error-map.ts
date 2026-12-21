@@ -11,6 +11,7 @@ export type ProblemDetails = {
   detail: string;
   code: string;
   request_id: string | null;
+  retry_after_seconds?: number | null;
   errors?: FieldValidationError[];
 };
 
@@ -46,19 +47,31 @@ export function mapErrorCodeToMessage(
   code: string | null | undefined,
   status: number,
   fallbackDetail?: string | null,
+  retryAfterSeconds?: number | null,
 ): string {
   if (status === 0) {
     return CODE_MESSAGES.network_error;
   }
+  if (status === 429) {
+    if (retryAfterSeconds && retryAfterSeconds > 0) {
+      return `Too many requests. Please wait ${Math.ceil(retryAfterSeconds)} seconds and try again.`;
+    }
+    return CODE_MESSAGES.rate_limited;
+  }
   if (status >= 500) {
     return lookupMessage(code) ?? CODE_MESSAGES.service_unavailable;
   }
-  if (code === "validation_error") {
+  if (code === "validation_error" || status === 422) {
     return CODE_MESSAGES.validation_error;
   }
-  if (fallbackDetail && !/traceback|sqlalchemy|select\s+\*|syntaxerror/i.test(fallbackDetail)) {
+  if (fallbackDetail) {
     const clean = fallbackDetail.trim();
-    if (clean.length > 0 && clean.length <= 240) {
+    const looksRaw =
+      clean.startsWith("{") ||
+      clean.startsWith("[") ||
+      clean.startsWith("<") ||
+      /urn:backdrop:|traceback|sqlalchemy|select\s+\*|syntaxerror|value error,\s*/i.test(clean);
+    if (!looksRaw && clean.length > 0 && clean.length <= 240) {
       return clean;
     }
   }
@@ -67,7 +80,6 @@ export function mapErrorCodeToMessage(
   if (status === 404) return CODE_MESSAGES.not_found;
   if (status === 401) return CODE_MESSAGES.unauthorized;
   if (status === 403) return CODE_MESSAGES.forbidden;
-  if (status === 429) return CODE_MESSAGES.rate_limited;
   return CODE_MESSAGES.bad_request;
 }
 
@@ -86,11 +98,22 @@ export function defaultCodeForStatus(status: number): string {
   return `http_${status}`;
 }
 
+function cleanFieldMessage(raw: string): string {
+  return raw.replace(/^value error,\s*/i, "").trim();
+}
+
 export function parseProblemDetails(
   rawBody: unknown,
   status: number,
   headerRequestId: string | null,
+  retryAfterHeader?: string | null,
 ): ProblemDetails {
+  const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : null;
+  const validRetry =
+    retryAfterSeconds !== null && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+      ? retryAfterSeconds
+      : null;
+
   if (rawBody && typeof rawBody === "object") {
     const obj = rawBody as Record<string, unknown>;
     const code =
@@ -106,11 +129,15 @@ export function parseProblemDetails(
       ? obj.errors
           .filter(
             (e): e is Record<string, unknown> =>
-              Boolean(e && typeof e === "object" && typeof (e as Record<string, unknown>).message === "string"),
+              Boolean(
+                e &&
+                  typeof e === "object" &&
+                  typeof (e as Record<string, unknown>).message === "string",
+              ),
           )
           .map((e) => ({
             field: typeof e.field === "string" ? e.field : "request",
-            message: String(e.message),
+            message: cleanFieldMessage(String(e.message)),
             type: typeof e.type === "string" ? e.type : undefined,
           }))
       : undefined;
@@ -119,9 +146,10 @@ export function parseProblemDetails(
       type: typeof obj.type === "string" ? obj.type : undefined,
       title: typeof obj.title === "string" ? obj.title : undefined,
       status,
-      detail: mapErrorCodeToMessage(code, status, rawDetail),
+      detail: mapErrorCodeToMessage(code, status, rawDetail, validRetry),
       code,
       request_id: reqId ?? null,
+      retry_after_seconds: validRetry,
       errors: errors && errors.length > 0 ? errors : undefined,
     };
   }
@@ -131,7 +159,8 @@ export function parseProblemDetails(
   return {
     status,
     code,
-    detail: mapErrorCodeToMessage(code, status, fallbackText),
+    detail: mapErrorCodeToMessage(code, status, fallbackText, validRetry),
     request_id: headerRequestId,
+    retry_after_seconds: validRetry,
   };
 }

@@ -5,21 +5,13 @@ import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { trackMarketingEvent } from "@/lib/analytics";
-import { formatInrFromPaise, type ProductSort } from "@/lib/api-client";
-import { API_ROUTES } from "@/lib/api-routes";
+import {
+  formatInrFromPaise,
+  suggestProducts,
+  type ProductSort,
+  type SuggestResponse,
+} from "@/lib/api-client";
 import { ROUTES } from "@/lib/routes";
-import { apiUrl } from "@/lib/urls";
-
-type SuggestResponse = {
-  products: Array<{
-    slug: string;
-    name: string;
-    occasion: string;
-    starting_price_paise: number;
-    image_url: string | null;
-  }>;
-  collections: Array<{ slug: string; name: string }>;
-};
 
 export type ActiveChip = {
   id: string;
@@ -59,9 +51,7 @@ export function ShopSearchBox({
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(apiUrl(API_ROUTES.productsSuggest(term)));
-        if (!res.ok) return;
-        const json = (await res.json()) as SuggestResponse;
+        const json = await suggestProducts(term);
         if (active) {
           setSuggestions(json);
           setOpen(true);

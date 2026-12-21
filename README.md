@@ -113,6 +113,8 @@ No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in 
 - Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
 
 ## Change log
+- 2026-12-21: Implemented Step 25 Full Functional QA & Bug Fix (routed all 14 direct `fetch()` calls and raw `.text()` reads through `api-client.ts` and `admin-client.ts`, added shared Zod + Pydantic Indian phone/field validation in `validation.ts` and `validation.py`, added `FormErrorSummary` and `scripts/check_direct_fetch.py` CI gate, fixed API enquiry/order `whatsapp_url` to read seeded MySQL `site_settings`, added `docs/QA_MATRIX.md`, `docs/TROUBLESHOOTING.md`, `test_validation_step25.py`, and `qa-forms-and-flows.spec.ts`).
+- 2026-12-21: Forms and API standard (1.24) and Step 25: full functional QA matrix. Fixes raw error JSON shown in forms.
 - 2026-12-20: Prompt consolidated, conflicts removed. Media rules now have single owners (folders 1.15 and Step 22, formats 1.23 and Step 24, previews 1.22 and Step 23). Run order added to PROMPT.md.
 - 2026-12-20: Single image format policy (1.23, Step 24): WebP main and thumb only, JPEG previews for primary photos, no duplicate copies.
 - 2026-12-20: Link previews for every URL (1.22, Step 23) and the store WhatsApp number in site-config only.

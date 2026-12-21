@@ -6,31 +6,13 @@ import { useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
-import { formatInrFromPaise, getApiBaseUrl } from "@/lib/api-client";
+import {
+  formatInrFromPaise,
+  getCart,
+  updateCartItem,
+  type CartState,
+} from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
-
-type CartItem = {
-  id: number;
-  product_id: number;
-  product_slug: string;
-  product_name: string;
-  variant_id: number;
-  sku: string;
-  size_label: string;
-  quantity: number;
-  unit_price_paise: number;
-  line_total_paise: number;
-  media_key: string | null;
-  media_alt: string | null;
-};
-
-type CartState = {
-  items: CartItem[];
-  item_count: number;
-  subtotal_paise: number;
-  shipping_paise: number;
-  total_paise: number;
-};
 
 export function CartView() {
   const [cart, setCart] = useState<CartState | null>(null);
@@ -40,14 +22,7 @@ export function CartView() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${getApiBaseUrl()}/api/v1/cart`, {
-      credentials: "include",
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Failed to load bag");
-        return (await res.json()) as CartState;
-      })
+    getCart()
       .then((data) => {
         if (cancelled) return;
         setCart(data);
@@ -58,7 +33,7 @@ export function CartView() {
       })
       .catch(() => {
         if (!cancelled) {
-          setError("Could not load your bag. Please ensure the API server is running.");
+          setError("Could not load your bag. Please try again.");
         }
       })
       .finally(() => {
@@ -73,14 +48,7 @@ export function CartView() {
     setBusyId(itemId);
     setError(null);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/api/v1/cart/items/${itemId}`, {
-        method: quantity <= 0 ? "DELETE" : "PATCH",
-        credentials: "include",
-        headers: quantity <= 0 ? undefined : { "Content-Type": "application/json" },
-        body: quantity <= 0 ? undefined : JSON.stringify({ quantity }),
-      });
-      if (!res.ok) throw new Error("Update failed");
-      const data = (await res.json()) as CartState;
+      const data = await updateCartItem(itemId, quantity);
       setCart(data);
       window.dispatchEvent(
         new CustomEvent("bi-cart-updated", { detail: { count: data.item_count } }),

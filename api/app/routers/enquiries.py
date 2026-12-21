@@ -62,7 +62,7 @@ def submit_studio_enquiry(
         return EnquiryResponse(
             status="received",
             reference_id=None,
-            whatsapp_url=build_owner_whatsapp_link(settings, "Hello Backdrop Imperia"),
+            whatsapp_url=build_owner_whatsapp_link(settings, "Hello Backdrop Imperia", db=db),
             email_status="dropped_honeypot",
             message="Thank you. We have received your enquiry.",
         )
@@ -98,7 +98,7 @@ def submit_studio_enquiry(
     return EnquiryResponse(
         status="received",
         reference_id=int(record.id),
-        whatsapp_url=build_owner_whatsapp_link(settings, summary),
+        whatsapp_url=build_owner_whatsapp_link(settings, summary, db=db),
         email_status=email_status,
         message="Your studio set enquiry is saved. We will reply with pricing and delivery dates.",
     )
@@ -115,7 +115,7 @@ def submit_custom_enquiry(
         return EnquiryResponse(
             status="received",
             reference_id=None,
-            whatsapp_url=build_owner_whatsapp_link(settings, "Hello Backdrop Imperia"),
+            whatsapp_url=build_owner_whatsapp_link(settings, "Hello Backdrop Imperia", db=db),
             email_status="dropped_honeypot",
             message="Thank you. We have received your brief.",
         )
@@ -151,7 +151,7 @@ def submit_custom_enquiry(
     return EnquiryResponse(
         status="received",
         reference_id=int(record.id),
-        whatsapp_url=build_owner_whatsapp_link(settings, summary),
+        whatsapp_url=build_owner_whatsapp_link(settings, summary, db=db),
         email_status=email_status,
         message="Your brief is saved. We confirm price and delivery date before you pay.",
     )
@@ -168,7 +168,7 @@ def submit_contact_message(
         return EnquiryResponse(
             status="received",
             reference_id=None,
-            whatsapp_url=build_owner_whatsapp_link(settings, "Hello Backdrop Imperia"),
+            whatsapp_url=build_owner_whatsapp_link(settings, "Hello Backdrop Imperia", db=db),
             email_status="dropped_honeypot",
             message="Thank you. We have received your message.",
         )
@@ -199,7 +199,7 @@ def submit_contact_message(
     return EnquiryResponse(
         status="received",
         reference_id=int(record.id),
-        whatsapp_url=build_owner_whatsapp_link(settings, summary),
+        whatsapp_url=build_owner_whatsapp_link(settings, summary, db=db),
         email_status=email_status,
         message="Message received. You can also continue directly on WhatsApp below.",
     )

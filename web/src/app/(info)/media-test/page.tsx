@@ -4,8 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { API_ROUTES } from "@/lib/api-routes";
-import { getServerApiInternalUrl } from "@/lib/env";
+import { listMediaAssets, type MediaAssetResponse } from "@/lib/api-client";
 import { MediaImage } from "@/components/ui/media-image";
 import { getMediaCdnBaseUrl, getMediaMainUrl, getMediaThumbUrl } from "@/lib/media-loader";
 
@@ -19,42 +18,17 @@ export const metadata: Metadata = {
   },
 };
 
-type MediaAssetRecord = {
-  id: number;
-  object_key: string;
-  main_storage_key?: string | null;
-  thumb_storage_key?: string | null;
-  webp_quality?: number | null;
-  ssim_score?: number | null;
-  quality_flagged?: boolean;
-  public_url: string;
-  thumb_url?: string | null;
-  asset_type: "image" | "video";
-  mime_type: string;
-  width: number | null;
-  height: number | null;
-  duration_seconds: number | null;
-  alt_text: string;
-  blur_data_url: string | null;
-  status: string;
-};
-
-async function fetchMediaAssets(): Promise<{ assets: MediaAssetRecord[]; error: string | null }> {
-  const apiBase = getServerApiInternalUrl();
-
+async function fetchMediaAssets(): Promise<{
+  assets: MediaAssetResponse[];
+  error: string | null;
+}> {
   try {
-    const response = await fetch(`${apiBase}${API_ROUTES.mediaAssets}`, {
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      return { assets: [], error: `API responded with status ${response.status}` };
-    }
-    const assets = (await response.json()) as MediaAssetRecord[];
+    const assets = await listMediaAssets({ cache: "no-store" });
     return { assets, error: null };
   } catch {
     return {
       assets: [],
-      error: `Could not reach API at ${apiBase}. Start the API server to load registered media assets.`,
+      error: "Could not reach the store API to load registered media assets.",
     };
   }
 }

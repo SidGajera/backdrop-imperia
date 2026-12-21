@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Logo } from "@/components/ui/logo";
-import { getApiBaseUrl } from "@/lib/api-client";
+import { getCart } from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
 
 type HeaderProps = {
@@ -42,10 +42,9 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
       }
     }
     window.addEventListener("bi-cart-updated", handleCartUpdated);
-    fetch(`${getApiBaseUrl()}/api/v1/cart`, { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { item_count?: number } | null) => {
-        if (data && typeof data.item_count === "number") {
+    getCart()
+      .then((data) => {
+        if (typeof data.item_count === "number") {
           setBagCount(data.item_count);
         }
       })

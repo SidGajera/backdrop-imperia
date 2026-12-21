@@ -6,7 +6,12 @@ import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { MediaImage } from "@/components/ui/media-image";
-import { formatInrFromPaise, getApiBaseUrl, listProducts } from "@/lib/api-client";
+import {
+  formatInrFromPaise,
+  getOrderByNumber,
+  listProducts,
+  type OrderData,
+} from "@/lib/api-client";
 import { getBrowserApiBaseUrl } from "@/lib/env";
 import { siteConfig } from "@/lib/site-config";
 
@@ -17,29 +22,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-type OrderData = {
-  order_number: string;
-  invoice_number: string | null;
-  status: string;
-  payment_method: string;
-  total_paise: number;
-  cgst_paise: number;
-  sgst_paise: number;
-  igst_paise: number;
-  place_of_supply: string | null;
-  whatsapp_url: string | null;
-  invoice_url: string;
-};
-
 async function fetchOrder(orderNumber: string): Promise<OrderData | null> {
   if (!orderNumber) return null;
   try {
-    const res = await fetch(
-      `${getApiBaseUrl()}/api/v1/orders/${encodeURIComponent(orderNumber)}`,
-      { cache: "no-store" },
-    );
-    if (!res.ok) return null;
-    return (await res.json()) as OrderData;
+    return await getOrderByNumber(orderNumber);
   } catch {
     return null;
   }
