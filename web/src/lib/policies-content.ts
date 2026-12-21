@@ -42,3 +42,59 @@ export const POLICIES_CONTENT: PolicySection[] = [
 ];
 
 export const POLICIES_FOOTER_NOTE = "Have these reviewed by a lawyer before launch.";
+
+function parseLines(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*[-*•]\s*/, "").trim())
+    .filter(Boolean);
+}
+
+export function resolvePoliciesFromSettings(settings: Record<string, string>): {
+  sections: PolicySection[];
+  footerNote: string;
+} {
+  const shippingBullets = parseLines(settings.policy_shipping_body);
+  const privacyBullets = parseLines(settings.policy_privacy_body);
+  const termsBullets = parseLines(settings.policy_terms_body);
+
+  const fallbackShipping: PolicySection = POLICIES_CONTENT[0] ?? {
+    id: "shipping",
+    title: "Shipping and returns",
+    bullets: [],
+  };
+  const fallbackPrivacy: PolicySection = POLICIES_CONTENT[1] ?? {
+    id: "privacy",
+    title: "Privacy",
+    bullets: [],
+  };
+  const fallbackTerms: PolicySection = POLICIES_CONTENT[2] ?? {
+    id: "terms",
+    title: "Terms of sale",
+    bullets: [],
+  };
+
+  const sections: PolicySection[] = [
+    {
+      id: "shipping",
+      title: settings.policy_shipping_title?.trim() || fallbackShipping.title,
+      bullets: shippingBullets.length > 0 ? shippingBullets : fallbackShipping.bullets,
+    },
+    {
+      id: "privacy",
+      title: settings.policy_privacy_title?.trim() || fallbackPrivacy.title,
+      bullets: privacyBullets.length > 0 ? privacyBullets : fallbackPrivacy.bullets,
+    },
+    {
+      id: "terms",
+      title: settings.policy_terms_title?.trim() || fallbackTerms.title,
+      bullets: termsBullets.length > 0 ? termsBullets : fallbackTerms.bullets,
+    },
+  ];
+
+  return {
+    sections,
+    footerNote: settings.policy_footer_note?.trim() || POLICIES_FOOTER_NOTE,
+  };
+}

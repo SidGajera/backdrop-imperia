@@ -238,6 +238,20 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Never copy their faults either (visible template errors, zero or blank prices, empty modules, sold out items filling grids, claims we cannot prove). Never claim certificates, awards, numbers or reviews we do not have.
 - Cash on delivery and tiered bulk discounts are business decisions: build them behind admin switches that are off by default.
 
+## 1.28 Everything customers read is managed from admin
+- Rule of thumb: content and business settings live in the database and are edited in admin; layout, brand tokens, legal logic and security stay in code. Admin manages: site settings (store name, phone, WhatsApp number, email, address, social links, GST and business details, shipping and return windows, free shipping threshold), header menu and mega menu, footer columns and links, homepage sections (order, show or hide, text, images, links), banners and the promo bar (with start and end dates), collections and categories, products (all fields, photos, sizes, prices, stock, badges, SEO), shoot types and Shoot Planner rules, FAQs, policy and static pages (rich text with versions), guides and blog posts, reviews (approve, reply, hide), coupons and discounts, testimonials, trust numbers (15 years, 50,000+ deliveries, 2,500+ studios, stored as values with a "last verified" date), email and WhatsApp message templates, redirects, SEO defaults, and feature switches (COD, bulk discount, popup, accounts).
+- One content model for all of it: a content type has fields, validation, a draft and published state, a preview, a version history with restore, who changed what and when (audit log), and a scheduled publish. Nothing a customer reads is hardcoded in components except labels of fixed UI (buttons like "Add to bag", error text). Seed data comes from a migration or seed script, never from component files.
+- Admin usability standard: every list has search, filters, sort, pagination, bulk actions and a status column; every form has inline validation, autosave of drafts, unsaved changes warning, image picker from the media library with alt text required, and a "view on site" and "preview" button; add, edit, duplicate, archive and delete are available everywhere they make sense. Deleting asks for confirmation and is a soft delete with restore for 30 days (hard delete only for owner role, never for products with orders). Drag and drop ordering for menus, sections, FAQs and images. Role permissions (1.8) apply per content type.
+- Public site reads content through cached API calls with tag based revalidation, so an admin save shows on the site within seconds without a rebuild, and a cache miss or empty content never shows blank sections (1.25). If a required setting is missing, the site falls back to the last published value, never to dummy text.
+- Every admin save validates server side with the same schemas as the form, returns friendly errors (1.24), writes an audit entry and clears the right cache tags.
+
+## 1.29 No regression, every step must add value
+- Additive only: a step may add features and fix bugs but must not remove, hide, rename or weaken an existing feature, route, API field, database column, setting or test unless the step says so and the reason is written in the change log. Schema changes are backward compatible (add columns and tables, never drop in the same release), and every Alembic migration has a tested downgrade.
+- Regression gate: before a step starts, run the full suite and save the result as the baseline (docs/QA_BASELINE.json: test counts, route list, API endpoint list, page screenshots at 390 and 1360 px, bundle sizes, Lighthouse manual scores when available). After the step, run the same suite and compare. The step is rejected if any test that passed before now fails, any route or endpoint disappeared, any screenshot changed unintentionally beyond a set tolerance, JS bundle per page grew more than 10 percent without a reason, or an image, share, form or admin flow broke.
+- A step's report must include: baseline vs after table (tests, routes, endpoints, pages crawled, console errors, broken images, broken links), a "what got better" list with measured numbers, and an "existing features rechecked" list. A step with nothing measurably better than before is not finished.
+- Permanent smoke tests that run in every step and in CI: home, shop with filters and pagination, product page and add to bag, cart, checkout with test payment, order confirmation, share, search, custom order form, contact form, studio enquiry, account sign in, admin login with 2FA, admin edit then public page updates, media upload, sitemap and robots, preview tags. These live in tests/smoke and can never be deleted or skipped; a flaky test is fixed, not disabled.
+- Never mark a step done from reading code. Done means commands were run and their output is in the report.
+
 ## Recommended run order (read this first)
 Steps 1 to 14 are the base build. After that, run in this order so no step builds something a later step removes:
 1. Step 15 (diagnose and fix: product page error, logo, loaders).
@@ -247,7 +261,7 @@ Steps 1 to 14 are the base build. After that, run in this order so no step build
 5. Step 23 (link previews for every URL, WhatsApp number).
 6. Step 18 (conversion pass and pagination), then Step 19 (responsive), then Step 21 (icons), then Step 20 (assets and errors).
 7. Audit fixes, then Final review.
-Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Then Step 26 (share and no dummy content), Step 27 (customer accounts), Step 28 (competitor gap review and original features). Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
+Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Then Step 26 (share and no dummy content), Step 27 (customer accounts), Step 28 (competitor gap review and original features). Then Step 29 (regression baseline, run before any further feature work) and Step 30 (admin content management). From now on every step starts and ends with the baseline comparison from 1.29. Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
 Which rule wins: image formats and sizes (1.23, Step 24), folder names and layout (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20).
 
 
@@ -714,6 +728,40 @@ C. TESTS AND VERIFY
 - Deliver docs/COMPETITOR_REVIEW.md, screenshots of each new feature at 390 and 1360 px, and exact command output. Update README.md and the PROMPT.md change log. Then wait.
 ```
 
+## Step 29: Regression baseline and smoke suite (run first, before Step 30)
+```
+STEP 29: REGRESSION BASELINE. Read PROMPT.md sections 1.14, 1.24, 1.25 and 1.29 first. Do not change features in this step. It only measures and protects what exists.
+A. BASELINE
+1. Build the current app and run every existing test, lint and typecheck. Record pass and fail counts. Do not fix anything yet except what blocks running.
+2. Generate docs/QA_BASELINE.json: all public routes, all API endpoints (from the OpenAPI schema), all admin routes, test counts, build sizes per page, console errors, broken images, broken links, and Playwright screenshots of every page type at 390 and 1360 px stored under tests/baseline.
+B. SMOKE SUITE
+1. Create tests/smoke with the permanent flows listed in 1.29 (public, cart and checkout with test payment, share, search, forms, account, admin login with 2FA, admin edit then public change, media upload, sitemap, preview tags). Run on a real MySQL test database with seed data. Each test has clear names and failure messages.
+2. scripts/compare_baseline: compares a new run to the baseline and fails on any lost route or endpoint, any newly failing test, an unexpected screenshot change, a bundle growth over 10 percent, any new console error or broken link or image. Wire into CI and into the Definition of done.
+C. REPORT
+- List every failing test, bug and console error found now, ranked by customer impact, with the root cause for each. Fix only blockers needed for the suite to run. Update README.md and the PROMPT.md change log. Then wait.
+```
+
+## Step 30: Admin content management (everything customers read is editable)
+```
+STEP 30: ADMIN CONTENT MANAGEMENT. Read PROMPT.md sections 1.5, 1.8, 1.14, 1.17, 1.24, 1.25 and 1.28 and 1.29 first. Step 29 must be done. Take the baseline first, and the step is rejected if any old feature stops working or any smoke test regresses.
+A. AUDIT (report first, no code)
+1. Crawl every public page and list every piece of text, number, image, link, menu item, banner, badge and setting a customer sees. For each: where it comes from today (database, config file, component code), and whether admin can edit it. Output docs/CONTENT_MAP.md with columns: page, element, source today, admin editable (yes or no), target content type.
+2. List hardcoded content found in components (marketing text, FAQs, policies, trust numbers, menus, footer, homepage sections, promo bar, WhatsApp number, social links, shipping text).
+B. BUILD
+1. Content model per 1.28 (Alembic, reversible, backward compatible): site_settings (typed key and value groups), menus and menu_items, pages (rich text, SEO, status, version history), homepage_sections (type, order, visible, payload JSON validated per type), banners (placement, dates, image, link), faqs, testimonials, trust_stats (value, label, last_verified), policies, guides, redirects, message_templates, feature_flags. Draft and published, scheduled publish, version history with restore, soft delete, audit log.
+2. Move every hardcoded item found in A into the database through a seed migration with the current text as the first published version, so the site looks identical after the move. Components read from the content API with cached fetch and tag revalidation. Missing content hides the section, never shows dummy text (1.25).
+3. Admin screens for each content type with the usability standard in 1.28: list with search, filter, sort, pagination, bulk actions, status, add, edit, duplicate, archive, soft delete with 30 day restore, drag and drop ordering, media library picker with required alt text, preview and view on site, autosave drafts, unsaved changes warning, inline validation, friendly errors. Role permissions per content type.
+4. Settings screens: store details, WhatsApp number (the only editable source of truth, replacing the constant in site-config but keeping a safe fallback), social links, shipping and return windows, free shipping threshold, feature switches (COD, bulk discount, popup, accounts, reviews), SEO defaults.
+5. Product and collection management confirmed complete: all fields, multiple photos with ordering and primary image, sizes and prices, stock, badges (data backed only), SEO fields, bulk edit, CSV import and export, duplicate product, archive. Existing product, order, enquiry, review and customer admin features must keep working exactly as before.
+6. Cache and speed: admin save clears the right tags and the public page shows the change within seconds without a rebuild. Public pages stay server rendered with correct metadata. No extra client JS for content that can render on the server.
+C. TESTS
+- API tests on real MySQL for every content type (create, update, delete, restore, versioning, scheduling, permissions per role, validation, audit entries, cache tag clearing).
+- Playwright: for each content type add, edit, reorder, hide, delete and restore in admin, then confirm the public page changes and the old design is unchanged; settings change (WhatsApp number, promo bar) reflects in header, footer, share and enquiry links; role checks (content role cannot touch orders; support role cannot edit settings).
+- Visual check: screenshots before and after the content move must match within tolerance.
+D. VERIFY AND REPORT
+- Run lint, typecheck, full tests, smoke suite, compare_baseline, crawl, content integrity check (1.25). Deliver docs/CONTENT_MAP.md with every row now editable, the baseline vs after table, a list of what got better with numbers, screenshots of each admin screen at 1360 and 390 px, and exact command output. Update docs/ADMIN.md, README.md and the PROMPT.md change log. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -732,8 +780,7 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
-- 2026-12-21: Implemented Step 28 Feature Gap Closure with our own identity (`docs/COMPETITOR_REVIEW.md`, `0009_newsletter_subscribers`, `api/app/routers/growth.py` for verified-only `/api/v1/reviews` and double opt-in newsletter, sold-out products sorted last in `catalog.py`, optional admin switches `cod_enabled` and `bulk_discount_enabled` OFF by default, `/planner` Shoot Planner, `/reviews` verified reviews page, Quick Add + Shortlist save on `ProductCard`, `RecentlyViewedStrip`, `BackInStockForm`, `NewsletterForm`, dated rotating `AnnouncementBar`, polite `FirstOrderPopup`, `test_step28_growth.py` on MySQL, and `step28-features.spec.ts`).
-- 2026-12-21: Implemented Step 27 Customer Accounts (`0008_customer_accounts`, isolated `/api/v1/account` + `bi_cust_*` cookies, passwordless 6-digit OTP/magic link + optional password, guest order linking on verified email, DPDP export & delete, shortlists with read-only public share link, `/account`, `/account/login`, `/shortlist/[token]`, header account control, post-purchase save offer, `docs/ACCOUNTS.md`, real-MySQL `test_customer_accounts.py` & Playwright `customer-account.spec.ts`).
+- 2026-12-21: Added 1.28 (everything customers read is managed from admin, with usability standard), 1.29 (no regression, additive only, baseline gate, permanent smoke tests) and Steps 29 (regression baseline and smoke suite) and 30 (admin content management with content map, seed migration and tests).
 - 2026-12-21: Added 1.26 (passwordless customer accounts, DPDP consent), 1.27 (original identity rule for competitor reviews) and Steps 27 (customer accounts) and 28 (competitor gap review and original features). Share rules stay in 1.25 and Step 26.
 - 2026-12-21: Merged the two sharing drafts into one 1.25 and one Step 26 (clean canonical https URL, wa.me share without the store number, preview card, copy fallback, Pinterest on product and collection pages, no dummy or blank content check). Removed the duplicate sections.
 - 2026-12-21: Added 1.25 sharing standards and Step 26. Fixed rule: WhatsApp share must use wa.me/?text= without the store number (the share button was opening a chat with the store itself). URL on its own last line, https only, canonical host, preview bots allowed, copy fallback, native share.

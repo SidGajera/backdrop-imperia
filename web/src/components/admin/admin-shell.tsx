@@ -172,7 +172,7 @@ const NAV_ITEMS = [
   { href: ROUTES.adminRedirects, label: "Redirects", icon: ArrowLeftRight, perm: "redirects:read" },
   { href: ROUTES.adminCoupons, label: "Coupons", icon: Ticket, perm: "coupons:read" },
   { href: ROUTES.adminCustomers, label: "Customers", icon: Users, perm: "customers:read" },
-  { href: ROUTES.adminSettings, label: "Site settings", icon: Settings, perm: "settings:read" },
+  { href: ROUTES.adminSettings, label: "Settings & policies", icon: Settings, perm: "settings:read" },
   { href: ROUTES.adminUsers, label: "Admin users", icon: UserCog, perm: "users:read" },
   { href: ROUTES.adminAuditLog, label: "Audit log", icon: ShieldCheck, perm: "audit:read" },
   { href: ROUTES.adminSessions, label: "Security", icon: ShieldCheck, perm: "dashboard:read" },

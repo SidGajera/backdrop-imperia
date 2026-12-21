@@ -22,6 +22,12 @@ def test_site_settings_cod_and_bulk_off_by_default() -> None:
     assert "cod_max_order_paise" in data
     assert "promo_bar_items_json" in data
     assert "first_order_offer_text" in data
+    assert data.get("policy_shipping_title") == "Shipping and returns"
+    assert data.get("policy_privacy_title") == "Privacy"
+    assert data.get("policy_terms_title") == "Terms of sale"
+    assert len(data.get("policy_shipping_body", "")) > 20
+    assert len(data.get("policy_privacy_body", "")) > 20
+    assert len(data.get("policy_terms_body", "")) > 20
 
 
 def test_verified_reviews_endpoint_excludes_unverified() -> None:

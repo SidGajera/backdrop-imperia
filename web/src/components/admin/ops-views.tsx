@@ -705,6 +705,30 @@ const SETTING_LABELS: Record<string, string> = {
   first_order_offer_text: "First-order polite welcome popup text (blank = disabled)",
 };
 
+const POLICY_FIELD_GROUPS = [
+  {
+    anchor: "shipping",
+    titleKey: "policy_shipping_title",
+    bodyKey: "policy_shipping_body",
+    titleLabel: "Shipping and returns heading",
+    bodyLabel: "Shipping and returns content (one bullet point per line)",
+  },
+  {
+    anchor: "privacy",
+    titleKey: "policy_privacy_title",
+    bodyKey: "policy_privacy_body",
+    titleLabel: "Privacy heading",
+    bodyLabel: "Privacy content (one bullet point per line)",
+  },
+  {
+    anchor: "terms",
+    titleKey: "policy_terms_title",
+    bodyKey: "policy_terms_body",
+    titleLabel: "Terms of sale heading",
+    bodyLabel: "Terms of sale content (one bullet point per line)",
+  },
+] as const;
+
 export function SettingsView() {
   const { user, toast } = useAdmin();
   const writable = can(user, "settings:write");
@@ -731,7 +755,7 @@ export function SettingsView() {
         body: JSON.stringify({ settings }),
       });
       setSettings(updated);
-      toast("Site settings saved.");
+      toast("Site settings and policies saved.");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not save settings.", "error");
     } finally {
@@ -743,28 +767,108 @@ export function SettingsView() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <Eyebrow>Storefront details</Eyebrow>
-        <h1 className="mt-1 font-display text-4xl text-ink">Site settings</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Eyebrow>Storefront details</Eyebrow>
+          <h1 className="mt-1 font-display text-4xl text-ink">Site settings &amp; policies</h1>
+        </div>
+        <a
+          href="/policies"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[44px] items-center font-body text-sm text-ink underline underline-offset-4 hover:text-gold-text"
+        >
+          View live /policies
+        </a>
       </div>
-      <form onSubmit={save} className="space-y-4 rounded-[2px] border border-rule bg-white p-6">
-        {Object.entries(SETTING_LABELS).map(([k, label]) => (
-          <div key={k}>
-            <label htmlFor={`set-${k}`} className="mb-1 block text-sm font-medium text-ink">
-              {label}
+
+      <form onSubmit={save} className="space-y-8 rounded-[2px] border border-rule bg-white p-6">
+        <div className="space-y-4">
+          <h2 className="font-display text-2xl text-ink">Store details &amp; switches</h2>
+          {Object.entries(SETTING_LABELS).map(([k, label]) => (
+            <div key={k}>
+              <label htmlFor={`set-${k}`} className="mb-1 block text-sm font-medium text-ink">
+                {label}
+              </label>
+              <Input
+                id={`set-${k}`}
+                disabled={!writable}
+                value={settings[k] || ""}
+                onChange={(e) => setSettings((prev) => ({ ...prev, [k]: e.target.value }))}
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-6 border-t border-rule pt-6">
+          <div>
+            <h2 className="font-display text-2xl text-ink">Policies (Shipping, Privacy, Terms)</h2>
+            <p className="mt-1 text-sm text-muted">
+              Changes saved here update /policies#shipping, /policies#privacy, and /policies#terms immediately.
+              Enter one bullet point per line.
+            </p>
+          </div>
+
+          {POLICY_FIELD_GROUPS.map((group) => (
+            <div key={group.anchor} className="space-y-3 rounded-[2px] border border-rule bg-linen/40 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={`set-${group.titleKey}`} className="text-sm font-semibold text-ink">
+                  {group.titleLabel}
+                </label>
+                <a
+                  href={`/policies#${group.anchor}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-muted underline underline-offset-2 hover:text-ink"
+                >
+                  Open #{group.anchor}
+                </a>
+              </div>
+              <Input
+                id={`set-${group.titleKey}`}
+                disabled={!writable}
+                value={settings[group.titleKey] || ""}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, [group.titleKey]: e.target.value }))
+                }
+              />
+              <div>
+                <label htmlFor={`set-${group.bodyKey}`} className="mb-1 block text-sm font-medium text-ink">
+                  {group.bodyLabel}
+                </label>
+                <textarea
+                  id={`set-${group.bodyKey}`}
+                  rows={5}
+                  disabled={!writable}
+                  value={settings[group.bodyKey] || ""}
+                  onChange={(e) =>
+                    setSettings((prev) => ({ ...prev, [group.bodyKey]: e.target.value }))
+                  }
+                  className="w-full rounded-[2px] border border-rule bg-ivory px-3 py-2.5 font-body text-[15px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text disabled:opacity-60"
+                />
+              </div>
+            </div>
+          ))}
+
+          <div>
+            <label htmlFor="set-policy_footer_note" className="mb-1 block text-sm font-medium text-ink">
+              Policies footer note
             </label>
             <Input
-              id={`set-${k}`}
+              id="set-policy_footer_note"
               disabled={!writable}
-              value={settings[k] || ""}
-              onChange={(e) => setSettings((prev) => ({ ...prev, [k]: e.target.value }))}
+              value={settings.policy_footer_note || ""}
+              onChange={(e) =>
+                setSettings((prev) => ({ ...prev, policy_footer_note: e.target.value }))
+              }
             />
           </div>
-        ))}
+        </div>
+
         {writable ? (
           <div className="pt-2">
             <button type="submit" disabled={saving} className={buttonClasses({ variant: "primary", size: "compact", className: "min-h-[44px]" })}>
-              {saving ? "Saving..." : "Save settings"}
+              {saving ? "Saving..." : "Save settings & policies"}
             </button>
           </div>
         ) : null}

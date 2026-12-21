@@ -74,6 +74,13 @@ SETTING_KEYS = (
     "bulk_discount_tiers_json",
     "promo_bar_items_json",
     "first_order_offer_text",
+    "policy_shipping_title",
+    "policy_shipping_body",
+    "policy_privacy_title",
+    "policy_privacy_body",
+    "policy_terms_title",
+    "policy_terms_body",
+    "policy_footer_note",
 )
 
 SETTING_DEFAULTS: dict[str, str] = {
@@ -83,6 +90,34 @@ SETTING_DEFAULTS: dict[str, str] = {
     "bulk_discount_tiers_json": "",
     "promo_bar_items_json": "",
     "first_order_offer_text": "",
+    "policy_shipping_title": "Shipping and returns",
+    "policy_shipping_body": (
+        "Delivery time: Printed to order in Surat and dispatched by courier.\n"
+        "Delivery charges: Shown clearly at checkout before payment.\n"
+        "Damaged or wrong print: Contact us on WhatsApp with photos for replacement.\n"
+        "Returns and refunds: Terms apply as agreed at order confirmation.\n"
+        "Custom prints: Made to your exact wall size and confirmed before printing."
+    ),
+    "policy_privacy_title": "Privacy",
+    "policy_privacy_body": (
+        "What we collect: name, phone, address and order details needed to print, "
+        "deliver and support your order.\n"
+        "Why we collect it: to confirm size and delivery date, issue GST invoices, "
+        "ship your order and answer enquiries.\n"
+        "We do not sell your personal data.\n"
+        "India DPDP Act rights: request access, correction or deletion of your personal "
+        "data from your account page or by emailing us.\n"
+        "Cookies and analytics: marketing tags stay blocked until you opt in via the "
+        "consent banner."
+    ),
+    "policy_terms_title": "Terms of sale",
+    "policy_terms_body": (
+        "Orders are confirmed after we agree size, print preview and delivery date.\n"
+        "Prices are in Indian rupees (INR).\n"
+        "Payment: Paid online via supported checkout options or confirmed via WhatsApp enquiry.\n"
+        "Governing law: Subject to applicable Indian law and Surat jurisdiction."
+    ),
+    "policy_footer_note": "Have these reviewed by a lawyer before launch.",
 }
 
 

@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { POLICIES_CONTENT, POLICIES_FOOTER_NOTE } from "@/lib/policies-content";
+import { getPublicSiteSettings } from "@/lib/api-client";
+import { resolvePoliciesFromSettings } from "@/lib/policies-content";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = buildMetadata({
   title: "Policies (Shipping, Privacy, Terms)",
@@ -13,7 +16,10 @@ export const metadata: Metadata = buildMetadata({
   imageAlt: "Backdrop Imperia policies and terms",
 });
 
-export default function PoliciesPage() {
+export default async function PoliciesPage() {
+  const settings = await getPublicSiteSettings();
+  const { sections, footerNote } = resolvePoliciesFromSettings(settings);
+
   return (
     <section className="py-12 lg:py-20">
       <Container className="grid grid-cols-1 gap-12 lg:grid-cols-12">
@@ -21,7 +27,7 @@ export default function PoliciesPage() {
           <div className="lg:sticky lg:top-28">
             <Eyebrow>Policies</Eyebrow>
             <nav aria-label="Policy sections" className="mt-4 flex flex-col space-y-1">
-              {POLICIES_CONTENT.map((section) => (
+              {sections.map((section) => (
                 <a
                   key={section.id}
                   href={`#${section.id}`}
@@ -40,23 +46,23 @@ export default function PoliciesPage() {
           </h1>
 
           <div className="mt-10 divide-y divide-ink border-t border-ink">
-            {POLICIES_CONTENT.map((section) => (
+            {sections.map((section) => (
               <section key={section.id} id={section.id} className="scroll-mt-28 py-10">
                 <h2 className="font-display text-[36px] font-medium leading-tight text-ink">
                   {section.title}
                 </h2>
                 <ul className="mt-5 list-disc space-y-3 pl-5 font-body text-[15.5px] leading-[1.65] text-muted">
-                  {section.bullets.map((bullet) => (
-                    <li key={bullet}>{bullet}</li>
+                  {section.bullets.map((bullet, idx) => (
+                    <li key={`${section.id}-${idx}`}>{bullet}</li>
                   ))}
                 </ul>
               </section>
             ))}
           </div>
 
-          <p className="mt-6 font-body text-[13px] text-muted">
-            {POLICIES_FOOTER_NOTE}
-          </p>
+          {footerNote ? (
+            <p className="mt-6 font-body text-[13px] text-muted">{footerNote}</p>
+          ) : null}
         </div>
       </Container>
     </section>
