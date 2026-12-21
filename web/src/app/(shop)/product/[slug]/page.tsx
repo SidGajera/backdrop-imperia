@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductPurchasePanel } from "@/components/shop/product-purchase-panel";
+import { RecentlyViewedStrip, RecordRecentlyViewed } from "@/components/shop/recently-viewed";
 import { Container } from "@/components/ui/container";
 import { ApiError, getProduct } from "@/lib/api-client";
 import {
@@ -140,6 +141,16 @@ export default async function ProductPage({
 
         <ProductPurchasePanel product={product} />
 
+        <RecordRecentlyViewed
+          item={{
+            slug: product.slug,
+            name: product.name,
+            startingPricePaise: product.starting_price_paise,
+            thumbKey:
+              product.media[0]?.thumb_storage_key ?? product.media[0]?.object_key ?? null,
+          }}
+        />
+
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-5">
           <span className="font-body text-[13px] font-medium text-muted">
             Share this backdrop
@@ -171,6 +182,8 @@ export default async function ProductPage({
             </div>
           </div>
         ) : null}
+
+        <RecentlyViewedStrip excludeSlug={product.slug} />
       </Container>
     </section>
   );

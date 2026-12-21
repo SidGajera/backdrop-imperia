@@ -13,6 +13,7 @@ from app.routers.admin_ops import router as admin_ops_router
 from app.routers.catalog import router as catalog_router
 from app.routers.commerce import router as commerce_router
 from app.routers.enquiries import router as enquiries_router
+from app.routers.growth import router as growth_router
 from app.routers.health import router as health_router
 from app.routers.marketing import router as marketing_router
 from app.routers.media import router as media_router
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
     application.include_router(catalog_router, prefix=settings.api_v1_prefix)
     application.include_router(commerce_router, prefix=settings.api_v1_prefix)
     application.include_router(enquiries_router, prefix=settings.api_v1_prefix)
+    application.include_router(growth_router, prefix=settings.api_v1_prefix)
     application.include_router(media_router, prefix=settings.api_v1_prefix)
     application.include_router(redirects_router, prefix=settings.api_v1_prefix)
     return application

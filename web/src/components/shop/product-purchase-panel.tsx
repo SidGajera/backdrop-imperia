@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Star } from "lucide-react";
 import { useEffect, useState } from "react";
+import { BackInStockForm } from "@/components/shop/back-in-stock-form";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -302,19 +303,27 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
         </div>
 
         <div className="mt-6 flex flex-col gap-3">
-          <button
-            type="button"
-            disabled={adding || !selectedVariant}
-            onClick={handleAddToBag}
-            className={buttonClasses({
-              variant: "primary",
-              size: "lg",
-              fullWidth: true,
-              className: "min-h-[56px]",
-            })}
-          >
-            {adding ? "Adding..." : selectedVariant ? "Add to bag" : "Currently unavailable"}
-          </button>
+          {selectedVariant && selectedVariant.stock_qty === 0 ? (
+            <BackInStockForm
+              productId={product.id}
+              variantId={selectedVariant.id}
+              sizeLabel={selectedVariant.size_label}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={adding || !selectedVariant}
+              onClick={handleAddToBag}
+              className={buttonClasses({
+                variant: "primary",
+                size: "lg",
+                fullWidth: true,
+                className: "min-h-[56px]",
+              })}
+            >
+              {adding ? "Adding..." : selectedVariant ? "Add to bag" : "Currently unavailable"}
+            </button>
+          )}
 
           <a
             href={whatsappUrl}

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from math import ceil
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, case, exists, func, or_, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.catalog import (
@@ -154,16 +154,31 @@ def list_products_paginated(
         params,
     )
 
+    has_any_active = exists(
+        select(1).where(
+            ProductVariant.product_id == Product.id,
+            ProductVariant.status == "active",
+        )
+    )
+    has_in_stock = exists(
+        select(1).where(
+            ProductVariant.product_id == Product.id,
+            ProductVariant.status == "active",
+            or_(ProductVariant.stock_qty.is_(None), ProductVariant.stock_qty > 0),
+        )
+    )
+    sold_out_rank = case((and_(has_any_active, ~has_in_stock), 1), else_=0).asc()
+
     if params.sort == "price_asc":
-        stmt = stmt.order_by(Product.starting_price_paise.asc(), Product.id.asc())
+        stmt = stmt.order_by(sold_out_rank, Product.starting_price_paise.asc(), Product.id.asc())
     elif params.sort == "price_desc":
-        stmt = stmt.order_by(Product.starting_price_paise.desc(), Product.id.asc())
+        stmt = stmt.order_by(sold_out_rank, Product.starting_price_paise.desc(), Product.id.asc())
     elif params.sort == "newest":
-        stmt = stmt.order_by(Product.created_at.desc(), Product.id.desc())
+        stmt = stmt.order_by(sold_out_rank, Product.created_at.desc(), Product.id.desc())
     elif params.sort == "name_asc":
-        stmt = stmt.order_by(Product.name.asc(), Product.id.asc())
+        stmt = stmt.order_by(sold_out_rank, Product.name.asc(), Product.id.asc())
     else:
-        stmt = stmt.order_by(Product.is_featured.desc(), Product.id.asc())
+        stmt = stmt.order_by(sold_out_rank, Product.is_featured.desc(), Product.id.asc())
 
     offset = (params.page - 1) * params.page_size
     stmt = stmt.offset(offset).limit(params.page_size)

@@ -1507,6 +1507,8 @@ export interface components {
             sort_order: number;
             /** Status */
             status: string;
+            /** Stock Qty */
+            stock_qty?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -1729,6 +1731,8 @@ export interface components {
             sort_order: number;
             /** Status */
             status: string;
+            /** Stock Qty */
+            stock_qty?: number | null;
         };
         /** RazorpayVerifyRequest */
         RazorpayVerifyRequest: {

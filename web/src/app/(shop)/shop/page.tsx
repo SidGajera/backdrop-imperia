@@ -5,6 +5,7 @@ import { ListViewTracker } from "@/components/marketing/list-view-tracker";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Pagination } from "@/components/shop/pagination";
 import { ProductCard } from "@/components/shop/product-card";
+import { RecentlyViewedStrip } from "@/components/shop/recently-viewed";
 import { ShopFilters } from "@/components/shop/shop-filters";
 import {
   ShopSearchBox,
@@ -399,6 +400,8 @@ export default async function ShopPage({
             )}
           </div>
         </div>
+
+        <RecentlyViewedStrip />
 
         <div className="mt-16 flex flex-col gap-6 rounded-[2px] bg-linen p-8 lg:mt-20 lg:flex-row lg:items-center lg:justify-between lg:p-12">
           <div>

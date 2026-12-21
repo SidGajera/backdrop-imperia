@@ -382,3 +382,70 @@ export async function sendMarketingEvent(payload: {
 }): Promise<void> {
   await apiJsonPost<unknown>(API_ROUTES.marketingEvents, payload);
 }
+
+export type PublicReviewItem = {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_slug: string;
+  reviewer_name: string;
+  reviewer_location: string | null;
+  rating: number;
+  body: string;
+  created_at: string;
+};
+
+export type PublicReviewsResponse = {
+  review_count: number;
+  average_rating: number | null;
+  items: PublicReviewItem[];
+};
+
+export type PublicSiteSettings = Record<string, string>;
+
+export async function getPublicSiteSettings(
+  init?: RequestInit,
+): Promise<PublicSiteSettings> {
+  try {
+    return await apiRequest<PublicSiteSettings>(API_ROUTES.siteSettingsPublic, {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return {};
+  }
+}
+
+export async function getVerifiedReviews(
+  limit = 30,
+  init?: RequestInit,
+): Promise<PublicReviewsResponse> {
+  try {
+    return await apiRequest<PublicReviewsResponse>(
+      `${API_ROUTES.publicReviews}?limit=${limit}`,
+      { cache: "no-store", ...init },
+    );
+  } catch {
+    return { review_count: 0, average_rating: null, items: [] };
+  }
+}
+
+export async function subscribeNewsletter(payload: {
+  email: string;
+  consent: boolean;
+  website?: string;
+}): Promise<{ status: string; message: string }> {
+  return apiJsonPost<{ status: string; message: string }>(
+    API_ROUTES.newsletterSubscribe,
+    payload,
+  );
+}
+
+export async function confirmNewsletter(
+  token: string,
+): Promise<{ status: string; message: string }> {
+  return apiRequest<{ status: string; message: string }>(
+    API_ROUTES.newsletterConfirm(token),
+    { method: "POST" },
+  );
+}

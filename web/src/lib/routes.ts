@@ -20,6 +20,8 @@ export const ROUTES = {
   policies: "/policies",
   guides: "/guides",
   guide: (slug: string) => `/guides/${encodeURIComponent(slug)}`,
+  planner: "/planner",
+  reviews: "/reviews",
   admin: "/admin",
   adminLogin: "/admin/login",
   adminProducts: "/admin/products",

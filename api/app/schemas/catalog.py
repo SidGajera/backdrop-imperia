@@ -43,6 +43,7 @@ class ProductVariantOut(BaseModel):
     compare_at_paise: int | None
     sort_order: int
     status: str
+    stock_qty: int | None = None
 
 
 class ProductMediaOut(BaseModel):

@@ -14,6 +14,7 @@ import {
   completeRazorpayTestPayment,
   formatInrFromPaise,
   getCart,
+  getPublicSiteSettings,
   submitCheckout,
   type CartState,
   type CheckoutApiResponse,
@@ -48,6 +49,10 @@ export function CheckoutView() {
   const [paymentMethod, setPaymentMethod] = useState<"razorpay" | "whatsapp_enquiry">("razorpay");
 
   const [pendingSimOrder, setPendingSimOrder] = useState<CheckoutApiResponse | null>(null);
+  const [codEnabled, setCodEnabled] = useState(false);
+  const [codMaxPaise, setCodMaxPaise] = useState(500000);
+  const [bulkDiscountEnabled, setBulkDiscountEnabled] = useState(false);
+  const [bulkTiers, setBulkTiers] = useState<Array<{ min_qty: number; percent: number }>>([]);
 
   function clearField(field: string) {
     if (fieldErrors[field]) {
@@ -61,10 +66,31 @@ export function CheckoutView() {
 
   useEffect(() => {
     let cancelled = false;
-    getCart()
-      .then((data) => {
+    Promise.all([getCart(), getPublicSiteSettings()])
+      .then(([data, settings]) => {
         if (!cancelled) {
           setCart(data);
+          setCodEnabled(settings.cod_enabled === "true");
+          const parsedMax = Number(settings.cod_max_order_paise || "500000");
+          if (Number.isFinite(parsedMax) && parsedMax > 0) setCodMaxPaise(parsedMax);
+          setBulkDiscountEnabled(settings.bulk_discount_enabled === "true");
+          if (settings.bulk_discount_tiers_json) {
+            try {
+              const parsed = JSON.parse(settings.bulk_discount_tiers_json) as unknown;
+              if (Array.isArray(parsed)) {
+                setBulkTiers(
+                  parsed.filter(
+                    (t): t is { min_qty: number; percent: number } =>
+                      Boolean(t) &&
+                      typeof (t as { min_qty: number }).min_qty === "number" &&
+                      typeof (t as { percent: number }).percent === "number",
+                  ),
+                );
+              }
+            } catch {
+              // Ignore invalid JSON.
+            }
+          }
           if (data.items.length > 0) {
             void trackMarketingEvent("begin_checkout", {
               currency: "INR",
@@ -447,6 +473,20 @@ export function CheckoutView() {
                 <span className="text-[13px] text-muted">(enquiry, not a payment)</span>
               </span>
             </label>
+
+            {codEnabled && cart.total_paise <= codMaxPaise ? (
+              <div className="rounded-[2px] border border-rule bg-linen/70 px-4 py-3 font-body text-[13.5px] text-ink">
+                Cash on Delivery is enabled for orders up to {formatInrFromPaise(codMaxPaise)}. Confirm your COD request via WhatsApp above.
+              </div>
+            ) : null}
+            {bulkDiscountEnabled && bulkTiers.length > 0 ? (
+              <div className="rounded-[2px] border border-rule bg-linen/70 px-4 py-3 font-body text-[13.5px] text-ink">
+                <p className="font-semibold">Studio bulk discount tiers</p>
+                <p className="mt-1 text-muted">
+                  {bulkTiers.map((t) => `${t.min_qty}+ backdrops: ${t.percent}% off`).join(" · ")}
+                </p>
+              </div>
+            ) : null}
           </div>
         </section>
       </div>

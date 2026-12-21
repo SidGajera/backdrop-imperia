@@ -68,7 +68,22 @@ SETTING_KEYS = (
     "contact_phone",
     "whatsapp_number",
     "announcement_bar",
+    "cod_enabled",
+    "cod_max_order_paise",
+    "bulk_discount_enabled",
+    "bulk_discount_tiers_json",
+    "promo_bar_items_json",
+    "first_order_offer_text",
 )
+
+SETTING_DEFAULTS: dict[str, str] = {
+    "cod_enabled": "false",
+    "cod_max_order_paise": "500000",
+    "bulk_discount_enabled": "false",
+    "bulk_discount_tiers_json": "",
+    "promo_bar_items_json": "",
+    "first_order_offer_text": "",
+}
 
 
 def _mask_phone(phone: str | None) -> str:
@@ -100,7 +115,7 @@ def _whatsapp_link(phone: str | None, text: str) -> str:
 
 def _load_settings_dict(db: Session) -> dict[str, str]:
     rows = list(db.scalars(select(SiteSetting)).all())
-    data = {k: "" for k in SETTING_KEYS}
+    data = {k: SETTING_DEFAULTS.get(k, "") for k in SETTING_KEYS}
     for row in rows:
         data[row.setting_key] = row.value_text
     return data

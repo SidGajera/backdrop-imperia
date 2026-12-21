@@ -9,6 +9,7 @@ import { AnalyticsProvider } from "@/components/marketing/analytics-provider";
 import { ConsentBanner } from "@/components/marketing/consent-banner";
 import { JsonLd } from "@/components/seo/json-ld";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
+import { FirstOrderPopup } from "@/components/ui/first-order-popup";
 import { OfflineBanner } from "@/components/ui/offline-banner";
 import {
   buildLocalBusinessJsonLd,
@@ -134,6 +135,7 @@ export default async function RootLayout({
         </main>
         <HideOnAdmin>
           <Footer />
+          <FirstOrderPopup />
           <AnalyticsProvider />
           <ConsentBanner />
         </HideOnAdmin>

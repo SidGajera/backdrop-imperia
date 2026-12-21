@@ -198,6 +198,7 @@ def fetch_product_detail(
                 compare_at_paise=v.compare_at_paise,
                 sort_order=v.sort_order,
                 status=v.status,
+                stock_qty=v.stock_qty,
             )
             for v in variants
         ],

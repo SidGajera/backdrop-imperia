@@ -248,6 +248,11 @@ export const accountApi = {
       "/api/v1/account/export-data",
       { method: "POST" },
     ),
+  backInStock: (productId: number, variantId: number | null, email: string) =>
+    accountFetch<{ public_id: string; status: string }>("/api/v1/account/back-in-stock", {
+      method: "POST",
+      body: JSON.stringify({ product_id: productId, variant_id: variantId, email }),
+    }),
   deleteAccount: () =>
     accountFetch<{ message: string }>("/api/v1/account/me", { method: "DELETE" }),
 };

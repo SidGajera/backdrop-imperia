@@ -697,6 +697,12 @@ const SETTING_LABELS: Record<string, string> = {
   contact_phone: "Contact phone",
   whatsapp_number: "WhatsApp number",
   announcement_bar: "Announcement bar text",
+  cod_enabled: "Cash on Delivery enabled (true / false, OFF by default)",
+  cod_max_order_paise: "Cash on Delivery max order (paise, e.g. 500000 = Rs 5,000)",
+  bulk_discount_enabled: "Tiered bulk discount enabled (true / false, OFF by default)",
+  bulk_discount_tiers_json: "Bulk discount tiers JSON (e.g. [{\"min_qty\":3,\"percent\":5}])",
+  promo_bar_items_json: "Dated promo bar JSON (e.g. [{\"text\":\"Offer\",\"ends_at\":\"2026-12-31\"}])",
+  first_order_offer_text: "First-order polite welcome popup text (blank = disabled)",
 };
 
 export function SettingsView() {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NewsletterForm } from "@/components/forms/newsletter-form";
 import { Container } from "@/components/ui/container";
 import { Logo } from "@/components/ui/logo";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
@@ -23,6 +24,12 @@ export function Footer() {
             <p className="mt-4 max-w-[300px] font-body text-[14px] leading-[1.65] text-ivory/80">
               {siteConfig.brand.description}
             </p>
+            <div className="mt-6 max-w-[340px]">
+              <h2 className="mb-2 font-body text-[11.5px] font-medium uppercase leading-none tracking-[1.6px] text-gold-light">
+                New design notes
+              </h2>
+              <NewsletterForm tone="dark" />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:col-span-8 lg:gap-6">
@@ -77,6 +84,22 @@ export function Footer() {
                     </Link>
                   </li>
                 ))}
+                <li>
+                  <Link
+                    href="/planner"
+                    className="inline-flex min-h-[44px] items-center font-body text-[14px] text-ivory/90 transition-colors hover:text-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-light"
+                  >
+                    Shoot Planner
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/reviews"
+                    className="inline-flex min-h-[44px] items-center font-body text-[14px] text-ivory/90 transition-colors hover:text-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-light"
+                  >
+                    Verified reviews
+                  </Link>
+                </li>
               </ul>
             </div>
 

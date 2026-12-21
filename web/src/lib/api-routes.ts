@@ -73,4 +73,8 @@ export const API_ROUTES = {
   adminAuditLog: "/api/v1/admin/audit-log",
   adminFunnel: "/api/v1/admin/funnel",
   siteSettingsPublic: "/api/v1/site-settings",
+  publicReviews: "/api/v1/reviews",
+  newsletterSubscribe: "/api/v1/newsletter/subscribe",
+  newsletterConfirm: (token: string) =>
+    `/api/v1/newsletter/confirm?token=${encodeURIComponent(token)}`,
 } as const;
