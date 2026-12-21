@@ -109,4 +109,10 @@ export const API_ROUTES = {
   adminCmsTemplate: (id: number) => `/api/v1/admin/cms/message-templates/${id}`,
   adminCmsFeatureFlags: "/api/v1/admin/cms/feature-flags",
   adminCmsFeatureFlag: (id: number) => `/api/v1/admin/cms/feature-flags/${id}`,
+  heroSlides: "/api/v1/hero-slides",
+  adminHeroSlides: "/api/v1/admin/hero-slides",
+  adminHeroSlide: (id: number) => `/api/v1/admin/hero-slides/${id}`,
+  adminHeroSlideRestore: (id: number) => `/api/v1/admin/hero-slides/${id}/restore`,
+  adminHeroSlidesReorder: "/api/v1/admin/hero-slides/reorder",
+  adminHeroSliderSettings: "/api/v1/admin/hero-slides/settings",
 } as const;

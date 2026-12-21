@@ -38,6 +38,7 @@ export const ROUTES = {
   adminCustomers: "/admin/customers",
   adminSettings: "/admin/settings",
   adminContent: "/admin/content",
+  adminHeroSlides: "/admin/hero-slides",
   adminUsers: "/admin/users",
   adminAuditLog: "/admin/audit-log",
   adminFunnel: "/admin/funnel",

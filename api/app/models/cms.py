@@ -284,3 +284,37 @@ class CmsFeatureFlag(_CmsBaseMixin, Base):
     is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     config_json: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="published")
+
+
+class HeroSlide(_CmsBaseMixin, Base):
+    __tablename__ = "hero_slides"
+    __table_args__ = (
+        Index("uq_hero_slides_public_id", "public_id", unique=True),
+        Index("ix_hero_slides_status_visible_sort", "status", "is_visible", "sort_order"),
+        Index("ix_hero_slides_product_id", "product_id"),
+        Index("ix_hero_slides_collection_id", "collection_id"),
+        Index("ix_hero_slides_media_asset_id", "media_asset_id"),
+        MYSQL_TABLE_ARGS,
+    )
+
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(26), nullable=False)
+    product_id: Mapped[int | None] = mapped_column(
+        PKType, ForeignKey("products.id", ondelete="SET NULL"), nullable=True
+    )
+    collection_id: Mapped[int | None] = mapped_column(
+        PKType, ForeignKey("collections.id", ondelete="SET NULL"), nullable=True
+    )
+    media_asset_id: Mapped[int | None] = mapped_column(
+        PKType, ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    short_line: Mapped[str | None] = mapped_column(String(280), nullable=True)
+    occasion_label: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    price_source: Mapped[str] = mapped_column(String(24), nullable=False, default="product")
+    cta_set: Mapped[str] = mapped_column(String(32), nullable=False, default="full")
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="published")

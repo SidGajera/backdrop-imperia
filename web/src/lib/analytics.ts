@@ -14,7 +14,10 @@ export type MarketingEventName =
   | "add_payment_info"
   | "purchase"
   | "generate_lead"
-  | "whatsapp_click";
+  | "whatsapp_click"
+  | "hero_slide_view"
+  | "hero_cta_click"
+  | "hero_chip_click";
 
 declare global {
   interface Window {
@@ -91,6 +94,9 @@ const META_NAME_MAP: Record<MarketingEventName, string> = {
   purchase: "Purchase",
   generate_lead: "Lead",
   whatsapp_click: "Contact",
+  hero_slide_view: "ViewContent",
+  hero_cta_click: "ViewContent",
+  hero_chip_click: "ViewContent",
 };
 
 export async function trackMarketingEvent(

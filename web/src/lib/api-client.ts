@@ -617,3 +617,57 @@ export async function getCmsHomepageSections(
     return [];
   }
 }
+
+export type HeroSlideVariant = {
+  id: number;
+  sku: string;
+  size_label: string;
+  price_paise: number;
+  stock_qty: number | null;
+};
+
+export type HeroSlidePublic = {
+  id: string;
+  product_id: number;
+  product_slug: string;
+  product_name: string;
+  title: string;
+  short_line: string;
+  occasion_label: string;
+  price_source: string;
+  price_paise: number;
+  cta_set: string;
+  canonical_url: string;
+  whatsapp_url: string;
+  media: {
+    id: number;
+    object_key: string;
+    thumb_key: string;
+    alt_text: string;
+    blur_data_url: string | null;
+    width: number;
+    height: number;
+  };
+  variants: HeroSlideVariant[];
+};
+
+export type HeroSlidesResponse = {
+  enabled: boolean;
+  auto_advance: boolean;
+  interval_ms: number;
+  source: "admin" | "featured_fallback";
+  slides: HeroSlidePublic[];
+};
+
+export async function getHeroSlides(
+  init?: RequestInit,
+): Promise<HeroSlidesResponse | null> {
+  try {
+    return await apiRequest<HeroSlidesResponse>(API_ROUTES.heroSlides, {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return null;
+  }
+}

@@ -1,21 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   HeroCollageSlider,
   type HeroCollageImage,
   type HeroCollageSlide,
 } from "@/components/home/hero-collage-slider";
+import { HeroSlider } from "@/components/home/hero-slider";
 import { ProductCard } from "@/components/shop/product-card";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { MediaImage } from "@/components/ui/media-image";
+import { ROUTES } from "@/lib/routes";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
+import { siteUrl } from "@/lib/urls";
 import {
   formatInrFromPaise,
   getCmsBundle,
+  getHeroSlides,
   listProducts,
   type ProductListItem,
 } from "@/lib/api-client";
@@ -31,13 +35,6 @@ export const metadata: Metadata = buildMetadata({
   imageAlt: `${siteConfig.brand.name} washable photography backdrops`,
   absoluteTitle: true,
 });
-
-const HERO_PILLS = [
-  { label: "Newborn Boho", href: "/product/newborn-boho", active: true },
-  { label: "Rainbow Birthday", href: "/product/rainbow-birthday", active: false },
-  { label: "Jungle Safari", href: "/product/jungle-safari", active: false },
-  { label: "Maternity Taupe", href: "/product/maternity-taupe", active: false },
-] as const;
 
 const MOMENT_CARDS = [
   {
@@ -186,6 +183,7 @@ async function fetchProductMedia(slug: string) {
 export default async function HomePage() {
   const [
     cmsBundle,
+    heroSliderData,
     bestsellers,
     newbornMedia,
     newbornData,
@@ -196,6 +194,7 @@ export default async function HomePage() {
     studioMedia,
   ] = await Promise.all([
     getCmsBundle({ next: { revalidate: 30 } }),
+    getHeroSlides({ next: { revalidate: 30 } }),
     fetchBestsellers(),
     fetchProductMedia("newborn-boho"),
     fetchCollectionProducts("newborn", 12),
@@ -376,68 +375,46 @@ export default async function HomePage() {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="relative">
-              <Link
-                href={`/product/${heroProduct?.slug ?? "newborn-boho"}`}
-                className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text"
-              >
-                {heroMedia ? (
-                  <MediaImage
-                    objectKey={heroMedia.object_key}
-                    alt={heroMedia.alt_text}
-                    fill
-                    priority
-                    blurDataURL={heroMedia.blur_data_url ?? undefined}
-                    sizes="(max-width: 640px) calc(100vw - 40px), (max-width: 1024px) 92vw, 50vw"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-placeholder p-6 text-center">
-                    <span className="font-body text-[13px] uppercase tracking-[1.4px] text-[#3D4841]">
-                      Hero photo loads from media service
-                    </span>
-                  </div>
-                )}
-
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 via-ink/35 to-transparent p-5 pt-16 sm:p-6">
-                  <div className="flex items-end justify-between gap-4">
-                    <p className="font-display text-[30px] font-medium leading-none text-ivory sm:text-[34px]">
-                      {heroProduct?.name ?? "Newborn Boho"}
-                    </p>
-                    <span className="hidden items-center gap-1 font-body text-[13px] text-ivory/90 underline underline-offset-4 sm:inline-flex">
-                      View this backdrop
-                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
-
-              <div className="absolute top-6 -left-3 hidden rounded-[2px] border border-rule bg-ivory px-5 py-4 shadow-sm lg:block">
-                <p className="font-display text-[30px] font-medium leading-none text-ink">
-                  {startingPrice}
-                </p>
-                <p className="mt-1 font-body text-[12px] text-muted">
-                  Starting price per backdrop
-                </p>
-              </div>
-            </div>
-
-            {/* Desktop hero pills */}
-            <div className="mt-4 hidden flex-wrap gap-2 lg:flex">
-              {HERO_PILLS.map((pill) => (
-                <Link
-                  key={pill.href}
-                  href={pill.href}
-                  className={
-                    pill.active
-                      ? "inline-flex min-h-[36px] items-center rounded-full border border-ink bg-ink px-4 font-body text-[12.5px] font-medium text-ivory transition-colors hover:bg-ink-hover"
-                      : "inline-flex min-h-[36px] items-center rounded-full border border-rule bg-ivory px-4 font-body text-[12.5px] text-ink transition-colors hover:border-ink"
-                  }
-                >
-                  {pill.label}
-                </Link>
-              ))}
-            </div>
+            <HeroSlider
+              slides={
+                heroSliderData && heroSliderData.slides.length > 0
+                  ? heroSliderData.slides
+                  : heroProduct && heroMedia
+                    ? [
+                        {
+                          id: `fallback-${heroProduct.slug}`,
+                          product_id: heroProduct.id,
+                          product_slug: heroProduct.slug,
+                          product_name: heroProduct.name,
+                          title: heroProduct.name,
+                          short_line: heroProduct.short_description,
+                          occasion_label: heroProduct.name,
+                          price_source: "product",
+                          price_paise: heroProduct.starting_price_paise,
+                          cta_set: "full",
+                          canonical_url: siteUrl(ROUTES.product(heroProduct.slug)),
+                          whatsapp_url: buildWhatsAppUrl(
+                            `Hello Backdrop Imperia, I would like to ask about ${heroProduct.name}.\n${siteUrl(ROUTES.product(heroProduct.slug))}`,
+                          ),
+                          media: {
+                            id: heroMedia.id,
+                            object_key: heroMedia.main_storage_key ?? heroMedia.object_key,
+                            thumb_key: heroMedia.thumb_storage_key ?? heroMedia.object_key,
+                            alt_text: heroMedia.alt_text,
+                            blur_data_url: heroMedia.blur_data_url ?? null,
+                            width: heroMedia.width ?? 960,
+                            height: heroMedia.height ?? 1200,
+                          },
+                          variants: [],
+                        },
+                      ]
+                    : []
+              }
+              enabled={heroSliderData ? heroSliderData.enabled : false}
+              autoAdvance={heroSliderData ? heroSliderData.auto_advance : false}
+              intervalMs={heroSliderData ? heroSliderData.interval_ms : 6000}
+              startingPriceLabel={startingPrice}
+            />
 
             {/* Mobile stat tiles */}
             <div className="mt-4 grid grid-cols-2 gap-3 lg:hidden">

@@ -38,6 +38,7 @@ from app.models.cms import (
     CmsPageVersion,
     CmsTestimonial,
     CmsTrustStat,
+    HeroSlide,
 )
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
 from app.models.growth import NewsletterConsentLog, NewsletterSubscriber
@@ -66,6 +67,7 @@ __all__ = [
     "CmsPageVersion",
     "CmsTestimonial",
     "CmsTrustStat",
+    "HeroSlide",
     "Collection",
     "ContactMessage",
     "Coupon",
