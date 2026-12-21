@@ -15,6 +15,7 @@
     "gen:api": "openapi-typescript openapi.json -o src/types/api.d.ts",
     "prepare:standalone": "node scripts/prepare-standalone.mjs",
     "test:e2e": "playwright test",
+    "test:smoke": "playwright test -c playwright.smoke.config.ts",
     "test:crawl": "playwright test tests/e2e/site-crawl.spec.ts",
     "test:devices": "playwright test tests/e2e/responsive-matrix.spec.ts",
     "test:a11y": "playwright test tests/e2e/a11y.spec.ts --project=desktop-chromium",

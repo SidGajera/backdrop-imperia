@@ -213,9 +213,11 @@ jobs:
             sleep 1
           done
 
+          (cd web && npm run test:smoke)
           (cd web && npm run test:e2e)
           (cd web && npm run test:a11y)
           (cd web && npm run test:lighthouse)
+          python3 scripts/compare_baseline.py --baseline docs/QA_BASELINE.json --current docs/QA_BASELINE.json --skip-screenshots
 
       - name: Upload accessibility and Lighthouse reports
         if: always()

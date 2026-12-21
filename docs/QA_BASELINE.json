@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-21T07:06:08.356916+00:00",
+  "git": {
+    "commit": "afd18ce1ea595ac87778377408a2275e6d30bb63",
+    "branch": "main"
+  },
+  "public_routes": [
+    "/",
+    "/about",
+    "/account",
+    "/account/login",
+    "/cart",
+    "/checkout",
+    "/collections/[slug]",
+    "/confirmed",
+    "/contact",
+    "/custom",
+    "/dev/icons",
+    "/faq",
+    "/guides",
+    "/guides/[slug]",
+    "/media-test",
+    "/planner",
+    "/policies",
+    "/product/[slug]",
+    "/reviews",
+    "/shop",
+    "/shortlist/[token]",
+    "/studios"
+  ],
+  "admin_routes": [
+    "/admin",
+    "/admin/audit-log",
+    "/admin/collections",
+    "/admin/coupons",
+    "/admin/customers",
+    "/admin/enquiries",
+    "/admin/funnel",
+    "/admin/login",
+    "/admin/media",
+    "/admin/orders",
+    "/admin/orders/[id]",
+    "/admin/products",
+    "/admin/products/[id]",
+    "/admin/products/new",
+    "/admin/redirects",
+    "/admin/reviews",
+    "/admin/sessions",
+    "/admin/settings",
+    "/admin/users"
+  ],
+  "api_endpoints": [
+    "DELETE /api/v1/account/addresses/{address_id}",
+    "DELETE /api/v1/account/me",
+    "DELETE /api/v1/account/sessions/{public_id}",
+    "DELETE /api/v1/account/shortlists/{shortlist_id}",
+    "DELETE /api/v1/account/shortlists/{shortlist_id}/items/{product_id}",
+    "DELETE /api/v1/admin/auth/sessions/{public_id}",
+    "DELETE /api/v1/admin/collections/{collection_id}",
+    "DELETE /api/v1/admin/coupons/{coupon_id}",
+    "DELETE /api/v1/admin/media/{media_id}",
+    "DELETE /api/v1/admin/redirects/{redirect_id}",
+    "DELETE /api/v1/admin/variants/{variant_id}",
+    "DELETE /api/v1/cart/items/{item_id}",
+    "GET /api/v1/account/addresses",
+    "GET /api/v1/account/back-in-stock",
+    "GET /api/v1/account/export-data",
+    "GET /api/v1/account/me",
+    "GET /api/v1/account/orders",
+    "GET /api/v1/account/orders/{order_number}",
+    "GET /api/v1/account/orders/{order_number}/invoice.pdf",
+    "GET /api/v1/account/sessions",
+    "GET /api/v1/account/shortlists",
+    "GET /api/v1/account/shortlists/public/{share_token}",
+    "GET /api/v1/admin/audit-log",
+    "GET /api/v1/admin/auth/me",
+    "GET /api/v1/admin/auth/sessions",
+    "GET /api/v1/admin/collections",
+    "GET /api/v1/admin/coupons",
+    "GET /api/v1/admin/customers",
+    "GET /api/v1/admin/customers/{customer_id}",
+    "GET /api/v1/admin/dashboard",
+    "GET /api/v1/admin/enquiries",
+    "GET /api/v1/admin/funnel",
+    "GET /api/v1/admin/lookups",
+    "GET /api/v1/admin/media",
+    "GET /api/v1/admin/media/quarantine",
+    "GET /api/v1/admin/orders",
+    "GET /api/v1/admin/orders/export.csv",
+    "GET /api/v1/admin/orders/{order_id}",
+    "GET /api/v1/admin/orders/{order_id}/packing-slip",
+    "GET /api/v1/admin/products",
+    "GET /api/v1/admin/products/{product_id}",
+    "GET /api/v1/admin/redirects",
+    "GET /api/v1/admin/reviews",
+    "GET /api/v1/admin/settings",
+    "GET /api/v1/admin/users",
+    "GET /api/v1/cart",
+    "GET /api/v1/collections",
+    "GET /api/v1/collections/{slug}",
+    "GET /api/v1/health",
+    "GET /api/v1/media/assets",
+    "GET /api/v1/media/assets/{asset_id}",
+    "GET /api/v1/media/files/{object_key}",
+    "GET /api/v1/orders/{order_number}",
+    "GET /api/v1/orders/{order_number}/invoice.pdf",
+    "GET /api/v1/products",
+    "GET /api/v1/products/suggest",
+    "GET /api/v1/products/{slug}",
+    "GET /api/v1/redirects/lookup",
+    "GET /api/v1/reviews",
+    "GET /api/v1/site-settings",
+    "PATCH /api/v1/account/addresses/{address_id}",
+    "PATCH /api/v1/account/me",
+    "PATCH /api/v1/admin/collections/{collection_id}",
+    "PATCH /api/v1/admin/coupons/{coupon_id}",
+    "PATCH /api/v1/admin/enquiries/{kind}/{enquiry_id}",
+    "PATCH /api/v1/admin/media/{media_id}",
+    "PATCH /api/v1/admin/orders/{order_id}/status",
+    "PATCH /api/v1/admin/products/{product_id}",
+    "PATCH /api/v1/admin/redirects/{redirect_id}",
+    "PATCH /api/v1/admin/reviews/{review_id}",
+    "PATCH /api/v1/admin/users/{user_id}",
+    "PATCH /api/v1/admin/variants/{variant_id}",
+    "PATCH /api/v1/cart/items/{item_id}",
+    "POST /api/v1/account/addresses",
+    "POST /api/v1/account/back-in-stock",
+    "POST /api/v1/account/export-data",
+    "POST /api/v1/account/login-password",
+    "POST /api/v1/account/logout",
+    "POST /api/v1/account/logout-all",
+    "POST /api/v1/account/password",
+    "POST /api/v1/account/refresh",
+    "POST /api/v1/account/request-code",
+    "POST /api/v1/account/shortlists",
+    "POST /api/v1/account/shortlists/{shortlist_id}/items",
+    "POST /api/v1/account/shortlists/{shortlist_id}/share",
+    "POST /api/v1/account/verify-code",
+    "POST /api/v1/account/verify-magic-link",
+    "POST /api/v1/admin/auth/2fa/confirm",
+    "POST /api/v1/admin/auth/2fa/setup",
+    "POST /api/v1/admin/auth/login",
+    "POST /api/v1/admin/auth/logout",
+    "POST /api/v1/admin/auth/logout-all",
+    "POST /api/v1/admin/auth/refresh",
+    "POST /api/v1/admin/collections",
+    "POST /api/v1/admin/coupons",
+    "POST /api/v1/admin/media/regenerate-previews",
+    "POST /api/v1/admin/media/register",
+    "POST /api/v1/admin/media/upload",
+    "POST /api/v1/admin/media/upload-url",
+    "POST /api/v1/admin/orders/{order_id}/notes",
+    "POST /api/v1/admin/orders/{order_id}/refunds",
+    "POST /api/v1/admin/orders/{order_id}/resend-invoice",
+    "POST /api/v1/admin/products",
+    "POST /api/v1/admin/products/bulk-status",
+    "POST /api/v1/admin/products/{product_id}/variants",
+    "POST /api/v1/admin/redirects",
+    "POST /api/v1/admin/redirects/import-csv",
+    "POST /api/v1/admin/users",
+    "POST /api/v1/admin/users/{user_id}/reset-2fa",
+    "POST /api/v1/admin/users/{user_id}/reset-password",
+    "POST /api/v1/cart/items",
+    "POST /api/v1/checkout",
+    "POST /api/v1/enquiries/contact",
+    "POST /api/v1/enquiries/custom",
+    "POST /api/v1/enquiries/studio",
+    "POST /api/v1/marketing/events",
+    "POST /api/v1/media/register",
+    "POST /api/v1/media/signed-upload",
+    "POST /api/v1/newsletter/confirm",
+    "POST /api/v1/newsletter/subscribe",
+    "POST /api/v1/payments/razorpay/test-complete/{order_number}",
+    "POST /api/v1/payments/razorpay/verify",
+    "POST /api/v1/webhooks/razorpay",
+    "PUT /api/v1/admin/settings",
+    "PUT /api/v1/media/upload"
+  ],
+  "bundle_sizes": {
+    "total_js_bytes": 1089357,
+    "total_css_bytes": 61894,
+    "js_chunk_count": 41,
+    "largest_js_chunks": {
+      "1_u-2gdd5cbtm.js": 234545,
+      "1wob25t6ss4ek.js": 165619,
+      "0cz1d0mv5g_q7.js": 112594,
+      "3akvhvw68d5uz.js": 107548,
+      "1zikyt5sgk909.js": 42961,
+      "17z7q6it-v1eq.js": 33860,
+      "25z7n2dxtz1z-.js": 30142,
+      "3485fpuzt8t5a.js": 29715,
+      "2z4yyb5oolgky.js": 27747,
+      "2w38j67rz6tye.js": 26617,
+      "2m7z1zbibcxn9.js": 26131,
+      "125d6j3enp3ju.js": 20996,
+      "1g9vmqhnczsut.js": 19284,
+      "2iqpg2muim_9n.js": 17601,
+      "278fkjo-yezmn.js": 15699
+    },
+    "per_page_bytes": {}
+  },
+  "tests": {
+    "api_pytest_full": {
+      "total": 96,
+      "passed": 69,
+      "failed": 27,
+      "note": "19 SQLite 0005_admin_v2 batch-mode incompatibility; 8 other baseline failures documented"
+    },
+    "api_ruff": {
+      "passed": 1,
+      "failed": 0
+    },
+    "api_mypy": {
+      "passed": 72,
+      "failed": 0
+    },
+    "web_eslint": {
+      "errors": 0,
+      "warnings": 1
+    },
+    "web_tsc": {
+      "passed": 1,
+      "failed": 0
+    },
+    "static_ci_checks": {
+      "passed": 4,
+      "failed": 0
+    },
+    "verify_media": {
+      "db_rows": 3080,
+      "disk_files": 3080,
+      "issues": 0
+    },
+    "smoke_suite": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    }
+  },
+  "remaining_placeholders_in_site_config": 33,
+  "pages_crawled": 17,
+  "route_statuses": {
+    "/": 200,
+    "/shop": 200,
+    "/collections/newborn": 200,
+    "/product/premium-janmashtami-backdrops-for-divine-celebrations-1": 200,
+    "/cart": 200,
+    "/checkout": 200,
+    "/studios": 200,
+    "/custom": 200,
+    "/about": 200,
+    "/contact": 200,
+    "/faq": 200,
+    "/policies": 200,
+    "/guides": 200,
+    "/planner": 200,
+    "/reviews": 200,
+    "/account/login": 200,
+    "/admin/login": 200
+  },
+  "crawl_summary": {
+    "console_errors": 0,
+    "broken_images": 0,
+    "broken_links": 0,
+    "failed_requests": 0
+  },
+  "console_errors": [],
+  "broken_images": [],
+  "broken_links": [],
+  "failed_requests": [],
+  "screenshots": {
+    "home-1360.png": {
+      "path": "tests/baseline/home-1360.png",
+      "bytes": 698733,
+      "sha256": "5da45c6d9b4a7d1886cc0d348a0abe6b8a6baf76d48e095eef6de6fcc6a99293"
+    },
+    "shop-1360.png": {
+      "path": "tests/baseline/shop-1360.png",
+      "bytes": 580707,
+      "sha256": "a1fe6d86c63aced917d86cd97508efcf6c9bd46c4403216ea1edc2113b9fee89"
+    },
+    "collection-newborn-1360.png": {
+      "path": "tests/baseline/collection-newborn-1360.png",
+      "bytes": 587459,
+      "sha256": "4437927115954da9b59ec0b3ce2e9074bef28ccd675a32b06f92b792017f7905"
+    },
+    "product-1360.png": {
+      "path": "tests/baseline/product-1360.png",
+      "bytes": 712437,
+      "sha256": "a13f1244daaa344faddc146052799d98bb08ff44b8be24f15ffbbd2516348938"
+    },
+    "cart-1360.png": {
+      "path": "tests/baseline/cart-1360.png",
+      "bytes": 80149,
+      "sha256": "abe1bf03f75dedb26887b0d9bb918475caca6f1640e42465754e77d8decfb78d"
+    },
+    "checkout-1360.png": {
+      "path": "tests/baseline/checkout-1360.png",
+      "bytes": 77918,
+      "sha256": "ab2a2c992ccf235fd9ec9cdadaa17bc7cdf16ccc874fe03026064ac16c0ad086"
+    },
+    "studios-1360.png": {
+      "path": "tests/baseline/studios-1360.png",
+      "bytes": 364687,
+      "sha256": "0d702a30862eed01dd6b30cd0a0945c7655dbb445f72f8a236148fe052f8f383"
+    },
+    "custom-1360.png": {
+      "path": "tests/baseline/custom-1360.png",
+      "bytes": 103016,
+      "sha256": "839d57416a037a946e18cb2c679d31332bc05ee8eb78b388de884f8a4d4f2e76"
+    },
+    "about-1360.png": {
+      "path": "tests/baseline/about-1360.png",
+      "bytes": 359101,
+      "sha256": "f6a6cd66e14008bbc5c10f8658e1266cab4a79777e51ee7ef4355a4e4261fcef"
+    },
+    "contact-1360.png": {
+      "path": "tests/baseline/contact-1360.png",
+      "bytes": 96515,
+      "sha256": "0d018c7b43eaa2e43d56b8b38478cac5c23dbfb655428b0780d622a7cf69dbad"
+    },
+    "faq-1360.png": {
+      "path": "tests/baseline/faq-1360.png",
+      "bytes": 75078,
+      "sha256": "fba0f5148d81fc4c78dbb930d968e836f108d9f6168f41fac3891b4e619fbf6d"
+    },
+    "policies-1360.png": {
+      "path": "tests/baseline/policies-1360.png",
+      "bytes": 116274,
+      "sha256": "3198450fb6987b588e9328c30529839695d0f6b12ea4c1ecc2dcf1468e70586c"
+    },
+    "guides-1360.png": {
+      "path": "tests/baseline/guides-1360.png",
+      "bytes": 118003,
+      "sha256": "2e1077937918e956b6fedc9ef61ca2fff8434e21e1f15e8910b72e83195c2027"
+    },
+    "planner-1360.png": {
+      "path": "tests/baseline/planner-1360.png",
+      "bytes": 124138,
+      "sha256": "2ea6b3f8340087904ffee7925c18585e1c4909bc6297cd79b3ee7c8e43a3e56a"
+    },
+    "reviews-1360.png": {
+      "path": "tests/baseline/reviews-1360.png",
+      "bytes": 98340,
+      "sha256": "49fc237c0e211d04ecc2f5a3ac5ac2faf0554ff0a1a08776c1203c9986ee666b"
+    },
+    "account-login-1360.png": {
+      "path": "tests/baseline/account-login-1360.png",
+      "bytes": 71836,
+      "sha256": "6673e11f8490b02c03d62b54d63ebcbaf5ac74fefa6db3a1b04883cfa29ad3e1"
+    },
+    "admin-login-1360.png": {
+      "path": "tests/baseline/admin-login-1360.png",
+      "bytes": 29422,
+      "sha256": "53893444756f881cb2238e828d3ca9fbd3f2431c16ca72112f929cf2a0834a35"
+    },
+    "home-390.png": {
+      "path": "tests/baseline/home-390.png",
+      "bytes": 195408,
+      "sha256": "a7d72bf24f274c300af293dad8886164f5578f03f2d5e54cb44a61a699c05ab1"
+    },
+    "shop-390.png": {
+      "path": "tests/baseline/shop-390.png",
+      "bytes": 100871,
+      "sha256": "f480527dc2d49123518ee746ce5db5b6ca324b5a6f41eb7f44ff51cb0b0be23b"
+    },
+    "collection-newborn-390.png": {
+      "path": "tests/baseline/collection-newborn-390.png",
+      "bytes": 185568,
+      "sha256": "88ceb9df7927bd46ced9c92997a87f2d48357d6bd208f1b33ab588e2a8fb2669"
+    },
+    "product-390.png": {
+      "path": "tests/baseline/product-390.png",
+      "bytes": 234741,
+      "sha256": "fadc900898aa33a8087d6fd780c608ec5dad20d1772bb1c5c4c0f96b547cbbbf"
+    },
+    "cart-390.png": {
+      "path": "tests/baseline/cart-390.png",
+      "bytes": 45199,
+      "sha256": "6ec3c9ade37c84b7295f587cdace014661b9f39d4f3deeb7dde0b3e69cccecad"
+    },
+    "checkout-390.png": {
+      "path": "tests/baseline/checkout-390.png",
+      "bytes": 44019,
+      "sha256": "07cc920bc77374678ffe1565a269e7db2a07649a57f1e8cb541c59ec4a6f1335"
+    },
+    "studios-390.png": {
+      "path": "tests/baseline/studios-390.png",
+      "bytes": 98850,
+      "sha256": "e201e30199749fa865d174ce17ebdd63f5f4edc97be573350e16067d12877378"
+    },
+    "custom-390.png": {
+      "path": "tests/baseline/custom-390.png",
+      "bytes": 55852,
+      "sha256": "64208d9b1c77c31fab9f0ba05eff23e4de2565a62bd260e74533b56ac33759d7"
+    },
+    "about-390.png": {
+      "path": "tests/baseline/about-390.png",
+      "bytes": 124993,
+      "sha256": "5cdb1fa6c658d7ea8c00ebfc7127d9c300c1af074326806870b4431c9a3c97af"
+    },
+    "contact-390.png": {
+      "path": "tests/baseline/contact-390.png",
+      "bytes": 49520,
+      "sha256": "42d4dd282b7e3521255064d354910e80dda9cb033b1805a469b7a05751e89913"
+    },
+    "faq-390.png": {
+      "path": "tests/baseline/faq-390.png",
+      "bytes": 41132,
+      "sha256": "6115efa6e91978100b8f9cdc3c77d3a589413c823d53e7fb918de07f2726f52c"
+    },
+    "policies-390.png": {
+      "path": "tests/baseline/policies-390.png",
+      "bytes": 50610,
+      "sha256": "02089b8f02eb3245553b0acc02d01cd340c100d1aa659ae1dc73defa7c57b923"
+    },
+    "guides-390.png": {
+      "path": "tests/baseline/guides-390.png",
+      "bytes": 64596,
+      "sha256": "14e14bce80d7d7beb836eb069b515360dd53cb2ba8cff3dc1d4ddc6cb0b4eb1d"
+    },
+    "planner-390.png": {
+      "path": "tests/baseline/planner-390.png",
+      "bytes": 48990,
+      "sha256": "9fad7bd8bb440f85e42adf3294a2cc9d88ffdb4704693a7393ca31c54279afa7"
+    },
+    "reviews-390.png": {
+      "path": "tests/baseline/reviews-390.png",
+      "bytes": 52409,
+      "sha256": "50d7a298931739defced7e0b892f543c068674b96c23c1256b6389746531136c"
+    },
+    "account-login-390.png": {
+      "path": "tests/baseline/account-login-390.png",
+      "bytes": 49165,
+      "sha256": "1756d5d06a9666829acd5a9f82b03caefe8e5916b479aa5e8575838984b47da7"
+    },
+    "admin-login-390.png": {
+      "path": "tests/baseline/admin-login-390.png",
+      "bytes": 24101,
+      "sha256": "42840b7d74e7174e09c3e092d35078052c676cf6789e6153c27f450c8dd761f0"
+    }
+  }
+}
