@@ -26,6 +26,7 @@ from app.models.customer import (
     ShortlistItem,
 )
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
+from app.models.growth import NewsletterConsentLog, NewsletterSubscriber
 from app.models.order import Coupon, Order, OrderItem, OrderNote, OrderRefund, Payment, Review
 from app.models.telemetry import AnalyticsEvent, Notification
 from app.models.user import AdminRecoveryCode, AdminSession, AuditLog, SiteSetting, User
@@ -50,6 +51,8 @@ __all__ = [
     "LoginCode",
     "MediaAsset",
     "MediaVariant",
+    "NewsletterConsentLog",
+    "NewsletterSubscriber",
     "Notification",
     "Occasion",
     "Order",

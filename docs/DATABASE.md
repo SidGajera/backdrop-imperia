@@ -14,6 +14,14 @@ Backdrop Imperia runs on native **MySQL 8.4+ (InnoDB)** with **`utf8mb4_0900_ai_
 - **Denormalized counters:** `products.review_count`, `products.rating_average`, and `products.order_count` updated by `python -m app.tasks.refresh_counters`.
 - **Connection pooling:** SQLAlchemy pool defaults (`DB_POOL_SIZE=10`, `DB_MAX_OVERFLOW=20`, `DB_POOL_TIMEOUT=30`, `DB_POOL_RECYCLE=1800`, `pool_pre_ping=True`).
 - **Full-text search:** `FULLTEXT` index on `products(name, short_description, description)` verified on real MySQL.
+- **Database standards hardening (`0010_db_standards_hardening`):**
+  - Session timezone locked to **`+00:00` (UTC)** via SQLAlchemy `@event.listens_for(eng, "connect")` in `api/app/core/database.py` (host OS runs IST `+05:30`).
+  - All **45/45** tables unified on **`utf8mb4_0900_ai_ci`** (converted `alembic_version` from `utf8mb4_unicode_ci`). The 7 `storage_key`/`old_key`/`new_key` columns intentionally keep `ascii_bin` per `PROMPT.md` 1.21.
+  - `media_assets.checksum_sha256` converted to a **non-unique** index so repeat uploads can reuse existing files without `IntegrityError`.
+  - Added `collections.primary_media_id` (`FK -> media_assets.id ON DELETE SET NULL`).
+  - Added ORM models `NewsletterSubscriber` and append-only `NewsletterConsentLog` (SHA-256 HMAC IP hash, no raw IP), plus unsubscribe token/status.
+  - Enforced MySQL **CHECK constraints**: `ck_products_price_nonneg`, `ck_variants_price_stock_nonneg`, `ck_orders_amounts_nonneg_and_total` (`total_paise = subtotal_paise - discount_paise + shipping_paise` for India GST-inclusive math), `ck_order_items_qty_price_valid`, `ck_payments_amount_nonneg`.
+  - Added `orders.legal_retention` and `orders.anonymized_at`; account deletion anonymizes linked orders while preserving GST accounting records (`docs/DATA_RETENTION.md`, `api/scripts/purge_retention.py`).
 
 ## 2. Entity Relationship Diagram
 

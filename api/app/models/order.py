@@ -88,6 +88,8 @@ class Order(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     fbclid: Mapped[str | None] = mapped_column(String(255), nullable=True)
     gclid: Mapped[str | None] = mapped_column(String(255), nullable=True)
     marketing_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    legal_retention: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

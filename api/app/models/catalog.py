@@ -92,6 +92,7 @@ class Collection(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     __table_args__ = (
         Index("ix_collections_slug", "slug", unique=True),
         Index("ix_collections_status", "status"),
+        Index("ix_collections_primary_media_id", "primary_media_id"),
         MYSQL_TABLE_ARGS,
     )
 
@@ -104,6 +105,11 @@ class Collection(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     seo_description: Mapped[str | None] = mapped_column(String(320), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(PUBLISH_STATUS_ENUM, nullable=False, default="draft")
+    primary_media_id: Mapped[int | None] = mapped_column(
+        PKType,
+        ForeignKey("media_assets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
 
 class Product(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
@@ -255,7 +261,7 @@ class MediaAsset(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     __table_args__ = (
         Index("ix_media_assets_object_key", "object_key", unique=True),
         Index("ix_media_assets_storage_key", "storage_key", unique=True),
-        Index("ix_media_assets_checksum_sha256", "checksum_sha256", unique=True),
+        Index("ix_media_assets_checksum_sha256", "checksum_sha256", unique=False),
         Index("ix_media_assets_product_sort", "product_id", "sort_order"),
         Index("ix_media_assets_kind", "kind"),
         Index("ix_media_assets_status", "status"),

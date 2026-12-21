@@ -61,7 +61,8 @@ from app.models.customer import (
     Shortlist,
     ShortlistItem,
 )
-from app.models.order import Order
+from app.models.growth import NewsletterConsentLog, NewsletterSubscriber
+from app.models.order import Order, Review
 from app.schemas.account import (
     AddressCreateRequest,
     AddressOut,
@@ -808,6 +809,26 @@ def request_data_export(
         .options(selectinload(Shortlist.items))
         .where(Shortlist.customer_id == cust.id)
     ).all()
+    bis_rows = db.scalars(
+        select(BackInStockRequest).where(
+            (BackInStockRequest.customer_id == cust.id)
+            | (BackInStockRequest.email == (cust.email or ""))
+        )
+    ).all()
+    nl_rows = (
+        db.scalars(
+            select(NewsletterSubscriber).where(NewsletterSubscriber.email == cust.email)
+        ).all()
+        if cust.email
+        else []
+    )
+    review_rows = db.scalars(select(Review).where(Review.customer_id == cust.id)).all()
+    sec_rows = db.scalars(
+        select(CustomerSecurityEvent)
+        .where(CustomerSecurityEvent.customer_id == cust.id)
+        .order_by(CustomerSecurityEvent.created_at.desc())
+        .limit(100)
+    ).all()
     snapshot: dict[str, Any] = {
         "exported_at": datetime.now(UTC).isoformat(),
         "profile": {
@@ -834,6 +855,7 @@ def request_data_export(
                 "order_number": o.order_number,
                 "status": o.status,
                 "total_paise": o.total_paise,
+                "legal_retention": o.legal_retention,
                 "created_at": o.created_at.isoformat(),
             }
             for o in orders
@@ -841,6 +863,26 @@ def request_data_export(
         "shortlists": [
             {"name": sl.name, "product_ids": [i.product_id for i in sl.items]}
             for sl in shortlists
+        ],
+        "back_in_stock_requests": [
+            {"product_id": r.product_id, "status": r.status, "created_at": r.created_at.isoformat()}
+            for r in bis_rows
+        ],
+        "newsletter_subscriptions": [
+            {
+                "status": n.status,
+                "consent_version": n.consent_version,
+                "confirmed_at": n.confirmed_at.isoformat() if n.confirmed_at else None,
+            }
+            for n in nl_rows
+        ],
+        "reviews": [
+            {"product_id": r.product_id, "rating": r.rating, "body": r.body, "status": r.status}
+            for r in review_rows
+        ],
+        "security_events": [
+            {"event_type": e.event_type, "created_at": e.created_at.isoformat()}
+            for e in sec_rows
         ],
     }
     req = DataExportRequest(customer_id=cust.id, status="ready", payload_json=snapshot)
@@ -899,6 +941,47 @@ def delete_account(
         )
     ).all():
         s.revoked_at = now
+
+    # Anonymize linked orders while keeping GST accounting records (legal_retention=True).
+    for o in db.scalars(select(Order).where(Order.customer_id == cust.id)).all():
+        addr_json = dict(o.shipping_address_json or {})
+        o.customer_name = "Deleted Customer"
+        o.customer_phone = ""
+        o.customer_email = None
+        o.shipping_address_json = {
+            "city": addr_json.get("city", ""),
+            "state": addr_json.get("state", ""),
+            "country": addr_json.get("country", "India"),
+            "anonymized": True,
+        }
+        o.notes = None
+        o.legal_retention = True
+        o.anonymized_at = now
+
+    for bis in db.scalars(
+        select(BackInStockRequest).where(
+            (BackInStockRequest.customer_id == cust.id)
+            | (BackInStockRequest.email == (orig_email or ""))
+        )
+    ).all():
+        db.delete(bis)
+
+    if orig_email:
+        for nl in db.scalars(
+            select(NewsletterSubscriber).where(NewsletterSubscriber.email == orig_email)
+        ).all():
+            nl.status = "unsubscribed"
+            nl.unsubscribed_at = now
+            nl.email = f"deleted-{cust.public_id.lower()}@removed.invalid"
+        db.add(
+            NewsletterConsentLog(
+                email=f"deleted-{cust.public_id.lower()}@removed.invalid",
+                action="unsubscribe",
+                consent_version="2026-12-v1",
+                consent_text_snapshot="Account deleted and anonymized by customer.",
+                source="account_delete",
+            )
+        )
 
     _log_security_event(db, "account_deleted", request, cust.id)
     db.commit()

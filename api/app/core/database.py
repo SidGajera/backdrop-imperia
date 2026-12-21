@@ -1,6 +1,7 @@
 from collections.abc import Generator
+from typing import Any
 
-from sqlalchemy import MetaData, create_engine
+from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -29,7 +30,7 @@ def build_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         return create_engine(database_url, future=True)
     settings = get_settings()
-    return create_engine(
+    eng = create_engine(
         database_url,
         future=True,
         pool_pre_ping=True,
@@ -38,6 +39,16 @@ def build_engine(database_url: str) -> Engine:
         pool_timeout=settings.db_pool_timeout,
         pool_recycle=settings.db_pool_recycle,
     )
+
+    @event.listens_for(eng, "connect")
+    def _set_utc_timezone(dbapi_connection: Any, _connection_record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("SET time_zone = '+00:00'")
+        finally:
+            cursor.close()
+
+    return eng
 
 
 _engine: Engine | None = None
