@@ -780,6 +780,7 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-21: Added `48x60` WebP product thumbnails and `Order` cue to the `/shop` search suggestion dropdown (`ShopSearchBox` + `thumb_key` in `/api/v1/products/suggest`).
 - 2026-12-21: Completed Step 29 Regression Baseline & Smoke Suite (no feature changes): generated `docs/QA_BASELINE.json` (22 public routes, 19 admin routes, 125 API endpoints, 1,089,357 JS bytes, 34 screenshots under `tests/baseline/`, 0 console errors / broken images / broken links / failed requests), added permanent smoke suite `tests/smoke/smoke.spec.ts` (`6 passed`), `scripts/compare_baseline.py` wired into `infra/ci/ci.yml`, and catalogued 27 pytest baseline failures and 33 `site-config.ts` placeholders for Step 30.
 - 2026-12-21: Added 1.28 (everything customers read is managed from admin, with usability standard), 1.29 (no regression, additive only, baseline gate, permanent smoke tests) and Steps 29 (regression baseline and smoke suite) and 30 (admin content management with content map, seed migration and tests).
 - 2026-12-21: Added 1.26 (passwordless customer accounts, DPDP consent), 1.27 (original identity rule for competitor reviews) and Steps 27 (customer accounts) and 28 (competitor gap review and original features). Share rules stay in 1.25 and Step 26.

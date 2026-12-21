@@ -104,8 +104,15 @@ def suggest_products(
                 "name": p.name,
                 "occasion": p.occasion,
                 "starting_price_paise": p.starting_price_paise,
+                "thumb_key": (
+                    (p.media_assets[0].thumb_storage_key or p.media_assets[0].object_key)
+                    if p.media_assets
+                    else None
+                ),
                 "image_url": (
-                    storage.get_public_url(p.media_assets[0].object_key)
+                    storage.get_public_url(
+                        p.media_assets[0].thumb_storage_key or p.media_assets[0].object_key
+                    )
                     if p.media_assets
                     else None
                 ),

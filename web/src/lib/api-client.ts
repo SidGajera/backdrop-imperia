@@ -104,6 +104,7 @@ export type SuggestResponse = {
     name: string;
     occasion: string;
     starting_price_paise: number;
+    thumb_key?: string | null;
     image_url: string | null;
   }>;
   collections: Array<{ slug: string; name: string }>;

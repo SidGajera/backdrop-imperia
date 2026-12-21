@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { MediaImage } from "@/components/ui/media-image";
 import { trackMarketingEvent } from "@/lib/analytics";
 import {
   formatInrFromPaise,
@@ -148,22 +149,39 @@ export function ShopSearchBox({
             </div>
           ) : null}
           {suggestions.products.length > 0 ? (
-            <ul className="divide-y divide-rule">
+            <ul className="max-h-[420px] divide-y divide-rule overflow-y-auto">
               {suggestions.products.map((p) => (
                 <li key={p.slug}>
                   <Link
                     href={ROUTES.product(p.slug)}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-linen"
+                    className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-linen focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gold-text"
                   >
-                    <div className="min-w-0">
+                    <div className="relative h-[60px] w-[48px] shrink-0 overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder">
+                      {p.thumb_key ? (
+                        <MediaImage
+                          objectKey={p.thumb_key}
+                          variant="thumb"
+                          alt={p.name}
+                          fill
+                          sizes="48px"
+                          className="object-cover"
+                        />
+                      ) : null}
+                    </div>
+                    <div className="min-w-0 flex-1">
                       <p className="truncate font-body text-[14px] font-medium text-ink">
                         {p.name}
                       </p>
                       <p className="font-body text-[12px] text-muted">{p.occasion}</p>
                     </div>
-                    <span className="shrink-0 font-body text-[13px] font-medium text-ink">
-                      {formatInrFromPaise(p.starting_price_paise)}
-                    </span>
+                    <div className="shrink-0 text-right">
+                      <span className="block font-body text-[13px] font-medium text-ink">
+                        {formatInrFromPaise(p.starting_price_paise)}
+                      </span>
+                      <span className="block font-body text-[11px] font-medium text-gold-text">
+                        Order
+                      </span>
+                    </div>
                   </Link>
                 </li>
               ))}
