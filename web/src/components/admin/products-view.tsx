@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
+import { MediaImage } from "@/components/ui/media-image";
 import { adminFetch, can, rupeesFromPaise } from "@/lib/admin-client";
 import { API_ROUTES } from "@/lib/api-routes";
 import { ROUTES } from "@/lib/routes";
@@ -232,9 +233,12 @@ export function ProductsView() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {thumb ? (
-                          <img
-                            src={thumb}
+                          <MediaImage
+                            objectKey={thumb}
+                            variant="thumb"
                             alt={p.media[0]?.alt_text || p.name}
+                            width={48}
+                            height={48}
                             className="h-12 w-12 rounded-[2px] border border-rule object-cover"
                           />
                         ) : (

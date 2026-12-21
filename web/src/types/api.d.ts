@@ -1469,8 +1469,20 @@ export interface components {
             id: number;
             /** Object Key */
             object_key: string;
+            /** Main Storage Key */
+            main_storage_key?: string | null;
+            /** Thumb Storage Key */
+            thumb_storage_key?: string | null;
+            /** Webp Quality */
+            webp_quality?: number | null;
+            /** Ssim Score */
+            ssim_score?: number | null;
+            /** Quality Flagged */
+            quality_flagged?: boolean;
             /** Public Url */
             public_url: string;
+            /** Thumb Url */
+            thumb_url?: string | null;
             /** Asset Type */
             asset_type: string;
             /** Mime Type */
@@ -1668,8 +1680,20 @@ export interface components {
             id: number;
             /** Object Key */
             object_key: string;
+            /** Main Storage Key */
+            main_storage_key?: string | null;
+            /** Thumb Storage Key */
+            thumb_storage_key?: string | null;
+            /** Webp Quality */
+            webp_quality?: number | null;
+            /** Ssim Score */
+            ssim_score?: number | null;
+            /** Quality Flagged */
+            quality_flagged?: boolean;
             /** Public Url */
             public_url: string;
+            /** Thumb Url */
+            thumb_url?: string | null;
             /** Asset Type */
             asset_type: string;
             /** Mime Type */

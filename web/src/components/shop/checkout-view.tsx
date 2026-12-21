@@ -397,9 +397,9 @@ export function CheckoutView() {
                     {item.media_key ? (
                       <MediaImage
                         objectKey={item.media_key}
+                        variant="thumb"
                         alt={item.media_alt ?? item.product_name}
                         fill
-                        sizes="56px"
                         className="object-cover"
                       />
                     ) : null}

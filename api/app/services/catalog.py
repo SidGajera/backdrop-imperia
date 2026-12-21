@@ -32,12 +32,17 @@ from app.schemas.catalog import (
 
 
 def _to_media_out(asset: MediaAsset, storage: StorageAdapter) -> ProductMediaOut:
+    main_key = asset.main_storage_key or asset.object_key
+    thumb_key = asset.thumb_storage_key or main_key
     return ProductMediaOut(
         id=asset.id,
-        object_key=asset.object_key,
-        public_url=storage.get_public_url(asset.object_key),
+        object_key=main_key,
+        main_storage_key=asset.main_storage_key,
+        thumb_storage_key=asset.thumb_storage_key,
+        public_url=storage.get_public_url(main_key),
+        thumb_url=storage.get_public_url(thumb_key),
         asset_type=asset.asset_type,
-        mime_type=asset.mime_type,
+        mime_type="image/webp" if asset.main_storage_key else asset.mime_type,
         width=asset.width,
         height=asset.height,
         alt_text=asset.alt_text,

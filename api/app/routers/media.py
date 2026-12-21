@@ -33,13 +33,21 @@ router = APIRouter(prefix="/media", tags=["media"])
 
 def _to_asset_response(asset: MediaAsset) -> MediaAssetResponse:
     adapter = get_storage_adapter()
-    public_url = adapter.get_public_url(asset.object_key)
+    main_key = asset.main_storage_key or asset.object_key
+    thumb_key = asset.thumb_storage_key or main_key
+    public_url = adapter.get_public_url(main_key)
     return MediaAssetResponse(
         id=asset.id,
-        object_key=asset.object_key,
+        object_key=main_key,
+        main_storage_key=asset.main_storage_key,
+        thumb_storage_key=asset.thumb_storage_key,
+        webp_quality=asset.webp_quality,
+        ssim_score=asset.ssim_score,
+        quality_flagged=asset.quality_flagged,
         public_url=public_url,
+        thumb_url=adapter.get_public_url(thumb_key),
         asset_type=asset.asset_type,
-        mime_type=asset.mime_type,
+        mime_type="image/webp" if asset.main_storage_key else asset.mime_type,
         width=asset.width,
         height=asset.height,
         duration_seconds=asset.duration_seconds,

@@ -25,7 +25,6 @@ import hashlib
 import io
 import sys
 import textwrap
-from datetime import UTC, datetime
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -65,7 +64,8 @@ MUTED_LIGHT = (210, 218, 212)
 
 WIDTH, HEIGHT = 1200, 630
 MAX_BYTES = 300 * 1024
-DEFAULT_DATE = datetime.now(UTC).strftime("%Y-%m-%d")
+# Fixed folder creation date matching existing collection/guide previews & web/src/lib/seo.ts.
+DEFAULT_DATE = "2026-12-20"
 DEFAULT_YM = DEFAULT_DATE[:7]
 
 STATIC_CARDS: list[tuple[str, str, str]] = [
@@ -264,29 +264,61 @@ def _render_branded_card(
     return canvas
 
 
-def _upsert_stored_file(db, storage_key: str, data: bytes, checksum: str) -> None:  # type: ignore[no-untyped-def]
+def _upsert_stored_file(
+    db,  # type: ignore[no-untyped-def]
+    storage_key: str,
+    data: bytes,
+    checksum: str,
+    *,
+    kind: str = "og_preview",
+    width: int = WIDTH,
+    height: int = HEIGHT,
+) -> None:
     existing = db.scalar(select(StoredFile).where(StoredFile.storage_key == storage_key))
     if existing is None:
         db.add(
             StoredFile(
                 public_id=generate_ulid(),
                 storage_key=storage_key,
-                kind="image_variant",
+                kind=kind,
                 mime="image/jpeg",
                 bytes=len(data),
-                width=WIDTH,
-                height=HEIGHT,
+                width=width,
+                height=height,
                 checksum_sha256=checksum,
                 status="ready",
             )
         )
     else:
+        existing.kind = kind
         existing.mime = "image/jpeg"
         existing.bytes = len(data)
-        existing.width = WIDTH
-        existing.height = HEIGHT
+        existing.width = width
+        existing.height = height
         existing.checksum_sha256 = checksum
         existing.status = "ready"
+
+
+def _render_feed_square(photo_path: Path | None, fallback_title: str) -> Image.Image:
+    """Create 1200x1200 progressive sRGB JPEG crop for Google Merchant & Meta catalog feeds."""
+    size = 1200
+    if photo_path and photo_path.is_file():
+        try:
+            with Image.open(photo_path) as raw:
+                src = ImageOps.exif_transpose(raw).convert("RGB")
+                return ImageOps.fit(
+                    src,
+                    (size, size),
+                    method=Image.Resampling.LANCZOS,
+                    centering=(0.5, 0.35),
+                )
+        except OSError:
+            pass
+    card = Image.new("RGB", (size, size), INK)
+    draw = ImageDraw.Draw(card)
+    draw.rectangle([72, 72, size - 72, size - 72], outline=GOLD, width=2)
+    draw.text((120, 520), fallback_title[:32], font=FONT_SERIF_LG, fill=IVORY)
+    return card
 
 
 def generate_all_previews(
@@ -312,29 +344,38 @@ def generate_all_previews(
                 _upsert_stored_file(db, key, data, cs)
             counts["static"] += 1
 
-        # 2. Guides
+        # 2. Guides (OG 1200x630 + Feed 1200x1200)
         for gslug, gtitle, gsub in GUIDES:
             s = slugify_segment(gslug, MAX_SLUG_LENGTH)
             key = validate_storage_key(f"guides/{s}--{DEFAULT_DATE}/{s}-og-1200w.jpg")
+            feed_key = validate_storage_key(f"guides/{s}--{DEFAULT_DATE}/{s}-feed-1200w.jpg")
             out_path = media_root / key
-            if skip_existing and out_path.is_file():
+            feed_path = media_root / feed_key
+            if skip_existing and out_path.is_file() and feed_path.is_file():
                 counts["skipped"] += 1
                 continue
             if apply:
                 card = _render_branded_card("Studio Guide", gtitle, gsub)
                 data, cs = _save_progressive_jpeg(card, out_path)
-                _upsert_stored_file(db, key, data, cs)
+                _upsert_stored_file(db, key, data, cs, kind="og_preview", width=1200, height=630)
+                feed_card = _render_feed_square(None, gtitle)
+                feed_data, feed_cs = _save_progressive_jpeg(feed_card, feed_path)
+                _upsert_stored_file(
+                    db, feed_key, feed_data, feed_cs, kind="feed_preview", width=1200, height=1200
+                )
             counts["guides"] += 1
 
-        # 3. Collections (cover from first linked product original photo)
+        # 3. Collections (cover from first linked product original photo; OG + Feed)
         collections = list(
             db.scalars(select(Collection).order_by(Collection.sort_order.asc())).all()
         )
         for col in collections:
             s = slugify_segment(col.slug, MAX_SLUG_LENGTH)
             key = validate_storage_key(f"collections/{s}--{DEFAULT_DATE}/{s}-og-1200w.jpg")
+            feed_key = validate_storage_key(f"collections/{s}--{DEFAULT_DATE}/{s}-feed-1200w.jpg")
             out_path = media_root / key
-            if skip_existing and out_path.is_file():
+            feed_path = media_root / feed_key
+            if skip_existing and out_path.is_file() and feed_path.is_file():
                 counts["skipped"] += 1
                 continue
             cover_path: Path | None = None
@@ -358,7 +399,12 @@ def generate_all_previews(
                     cover_path=cover_path,
                 )
                 data, cs = _save_progressive_jpeg(card, out_path)
-                _upsert_stored_file(db, key, data, cs)
+                _upsert_stored_file(db, key, data, cs, kind="og_preview", width=1200, height=630)
+                feed_card = _render_feed_square(cover_path, f"{col.name} Backdrops")
+                feed_data, feed_cs = _save_progressive_jpeg(feed_card, feed_path)
+                _upsert_stored_file(
+                    db, feed_key, feed_data, feed_cs, kind="feed_preview", width=1200, height=1200
+                )
             counts["collections"] += 1
 
         db.commit()
@@ -403,7 +449,17 @@ def generate_all_previews(
                     photo,
                 )
                 data, cs = _save_progressive_jpeg(card, out_path)
-                _upsert_stored_file(db, key, data, cs)
+                _upsert_stored_file(db, key, data, cs, kind="og_preview", width=1200, height=630)
+                feed_suffix = "-feed-1200w.jpg"
+                feed_budget = min(MAX_SLUG_LENGTH, 255 - len(prefix) - len(feed_suffix))
+                feed_key = validate_storage_key(
+                    f"{prefix}{slug_part[:feed_budget].rstrip('-')}{feed_suffix}"
+                )
+                feed_img = _render_feed_square(photo, product.name)
+                feed_data, feed_cs = _save_progressive_jpeg(feed_img, media_root / feed_key)
+                _upsert_stored_file(
+                    db, feed_key, feed_data, feed_cs, kind="feed_preview", width=1200, height=1200
+                )
                 if idx % 100 == 0:
                     db.commit()
             counts["products"] += 1

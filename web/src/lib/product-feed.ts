@@ -1,4 +1,5 @@
 import { listProducts } from "@/lib/api-client";
+import { productFeedKeyFromPrimary, staticPreviewKey } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
 import { mediaUrl, siteUrl } from "@/lib/urls";
 
@@ -23,9 +24,10 @@ export async function buildCatalogFeedXml(channelTitle: string): Promise<string>
     itemsXml = res.items
       .map((item) => {
         const link = siteUrl(`/product/${item.slug}`);
+        const feedKey = productFeedKeyFromPrimary(item.primary_media?.object_key, item.slug);
         const image = item.primary_media?.object_key
-          ? mediaUrl(item.primary_media.object_key)
-          : siteUrl("/brand/og-default.png");
+          ? mediaUrl(feedKey)
+          : mediaUrl(staticPreviewKey("shop"));
         const price = `${(item.starting_price_paise / 100).toFixed(2)} INR`;
         return [
           "<item>",

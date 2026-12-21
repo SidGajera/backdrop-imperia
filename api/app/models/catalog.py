@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -32,9 +33,20 @@ VARIANT_STATUS_ENUM = Enum("active", "inactive", name="variant_status")
 MEDIA_KIND_ENUM = Enum("image", "video", name="media_kind")
 MEDIA_STATUS_ENUM = Enum("pending", "processing", "ready", "failed", name="media_status")
 MEDIA_VARIANT_ENUM = Enum(
-    "320w", "640w", "960w", "1280w", "1920w", "poster", "mp4", name="media_variant_name"
+    "320w",
+    "640w",
+    "960w",
+    "1280w",
+    "1920w",
+    "main",
+    "thumb",
+    "og",
+    "feed",
+    "poster",
+    "mp4",
+    name="media_variant_name",
 )
-MEDIA_FORMAT_ENUM = Enum("avif", "webp", "mp4", name="media_format")
+MEDIA_FORMAT_ENUM = Enum("avif", "webp", "jpg", "mp4", name="media_format")
 STORED_FILE_KIND_ENUM = Enum(
     "original",
     "image_variant",
@@ -42,6 +54,8 @@ STORED_FILE_KIND_ENUM = Enum(
     "video",
     "video_poster",
     "invoice_pdf",
+    "og_preview",
+    "feed_preview",
     name="stored_file_kind",
 )
 STORED_FILE_STATUS_ENUM = Enum("pending", "ready", "missing", "failed", name="stored_file_status")
@@ -252,6 +266,11 @@ class MediaAsset(PublicIdMixin, SoftDeleteMixin, TimestampMixin, Base):
     # Relative storage paths only (never full URLs).
     object_key: Mapped[str] = mapped_column(String(512), nullable=False)
     storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    main_storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    thumb_storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    webp_quality: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ssim_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    quality_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     kind: Mapped[str] = mapped_column(MEDIA_KIND_ENUM, nullable=False, default="image")
     asset_type: Mapped[str] = mapped_column(String(16), nullable=False)
     mime: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -353,6 +372,8 @@ class StoredFile(PublicIdMixin, TimestampMixin, Base):
     bytes: Mapped[int] = mapped_column(UNSIGNED_BYTES_TYPE, nullable=False, default=0)
     width: Mapped[int | None] = mapped_column(Integer, nullable=True)
     height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quality: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ssim_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     checksum_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     status: Mapped[str] = mapped_column(STORED_FILE_STATUS_ENUM, nullable=False, default="ready")
 

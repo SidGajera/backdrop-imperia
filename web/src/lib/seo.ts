@@ -26,17 +26,25 @@ export function guidePreviewKey(slug: string): string {
 export function productPreviewKeyFromPrimary(
   primaryObjectKey: string | null | undefined,
   productSlug: string,
+  kind: "og" | "feed" = "og",
 ): string {
   if (primaryObjectKey && primaryObjectKey.includes("/derived/")) {
     const prefix = primaryObjectKey.slice(0, primaryObjectKey.indexOf("/derived/") + "/derived/".length);
     const clean = productSlug.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
-    const suffix = "-og-1200w.jpg";
+    const suffix = kind === "feed" ? "-feed-1200w.jpg" : "-og-1200w.jpg";
     const budget = Math.min(60, 255 - prefix.length - suffix.length);
     if (budget > 0) {
       return `${prefix}${clean.slice(0, budget).replace(/-+$/, "")}${suffix}`;
     }
   }
   return staticPreviewKey("home");
+}
+
+export function productFeedKeyFromPrimary(
+  primaryObjectKey: string | null | undefined,
+  productSlug: string,
+): string {
+  return productPreviewKeyFromPrimary(primaryObjectKey, productSlug, "feed");
 }
 
 export type BuildMetadataOptions = {

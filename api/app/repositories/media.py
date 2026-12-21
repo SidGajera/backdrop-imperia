@@ -51,43 +51,51 @@ def _sync_variants_and_product_link(
             link.sort_order = payload.sort_order
 
     if isinstance(payload.variants_json, dict):
-        for width_str, entry in payload.variants_json.items():
+        # Single-format policy (PROMPT.md 1.23): refuse AVIF delivery variants for photos.
+        if payload.asset_type.lower() == "image":
+            for entry in payload.variants_json.values():
+                if isinstance(entry, dict) and "avif" in entry:
+                    raise ValueError(
+                        "Single-format policy violation: AVIF delivery variants are disallowed."
+                    )
+        for var_key, entry in payload.variants_json.items():
             if not isinstance(entry, dict):
                 continue
-            var_name = f"{width_str}w"
-            if var_name not in {"320w", "640w", "960w", "1280w", "1920w"}:
+            if var_key in {"main", "thumb"}:
+                var_name = var_key
+                fmt = "webp"
+                fmt_obj = entry.get("webp", entry)
+            else:
+                continue
+            if not isinstance(fmt_obj, dict) or not fmt_obj.get("key"):
                 continue
             w_val = entry.get("width")
             h_val = entry.get("height")
-            for fmt in ("webp", "avif"):
-                fmt_obj = entry.get(fmt)
-                if not isinstance(fmt_obj, dict) or not fmt_obj.get("key"):
-                    continue
-                rel_vk = _to_relative_storage_key(str(fmt_obj["key"]))
-                existing_v = session.scalar(
-                    select(MediaVariant).where(
-                        MediaVariant.asset_id == asset.id,
-                        MediaVariant.variant == var_name,
-                        MediaVariant.format == fmt,
+            rel_vk = _to_relative_storage_key(str(fmt_obj["key"]))
+            existing_v = session.scalar(
+                select(MediaVariant).where(
+                    MediaVariant.asset_id == asset.id,
+                    MediaVariant.variant == var_name,
+                    MediaVariant.format == fmt,
+                )
+            )
+            if existing_v is None:
+                session.add(
+                    MediaVariant(
+                        asset_id=asset.id,
+                        variant=var_name,
+                        format=fmt,
+                        storage_key=rel_vk,
+                        width=w_val,
+                        height=h_val,
+                        bytes=fmt_obj.get("bytes"),
                     )
                 )
-                if existing_v is None:
-                    session.add(
-                        MediaVariant(
-                            asset_id=asset.id,
-                            variant=var_name,
-                            format=fmt,
-                            storage_key=rel_vk,
-                            width=w_val,
-                            height=h_val,
-                            bytes=fmt_obj.get("bytes"),
-                        )
-                    )
-                else:
-                    existing_v.storage_key = rel_vk
-                    existing_v.width = w_val
-                    existing_v.height = h_val
-                    existing_v.bytes = fmt_obj.get("bytes")
+            else:
+                existing_v.storage_key = rel_vk
+                existing_v.width = w_val
+                existing_v.height = h_val
+                existing_v.bytes = fmt_obj.get("bytes")
 
 
 def upsert_media_asset(session: Session, payload: MediaAssetRegisterRequest) -> MediaAsset:
@@ -98,10 +106,21 @@ def upsert_media_asset(session: Session, payload: MediaAssetRegisterRequest) -> 
     existing = session.scalar(
         select(MediaAsset).where(MediaAsset.object_key == payload.object_key)
     )
+    main_rel = (
+        _to_relative_storage_key(payload.main_storage_key) if payload.main_storage_key else None
+    )
+    thumb_rel = (
+        _to_relative_storage_key(payload.thumb_storage_key) if payload.thumb_storage_key else None
+    )
     if existing is None:
         asset = MediaAsset(
             object_key=payload.object_key,
             storage_key=rel_key,
+            main_storage_key=main_rel,
+            thumb_storage_key=thumb_rel,
+            webp_quality=payload.webp_quality,
+            ssim_score=payload.ssim_score,
+            quality_flagged=payload.quality_flagged,
             kind=kind,
             asset_type=payload.asset_type,
             mime=payload.mime_type,
@@ -126,6 +145,15 @@ def upsert_media_asset(session: Session, payload: MediaAssetRegisterRequest) -> 
         return asset
 
     existing.storage_key = rel_key
+    if main_rel is not None:
+        existing.main_storage_key = main_rel
+    if thumb_rel is not None:
+        existing.thumb_storage_key = thumb_rel
+    if payload.webp_quality is not None:
+        existing.webp_quality = payload.webp_quality
+    if payload.ssim_score is not None:
+        existing.ssim_score = payload.ssim_score
+    existing.quality_flagged = payload.quality_flagged
     existing.kind = kind
     existing.asset_type = payload.asset_type
     existing.mime = payload.mime_type

@@ -48,7 +48,10 @@ class ProductVariantOut(BaseModel):
 class ProductMediaOut(BaseModel):
     id: int
     object_key: str
+    main_storage_key: str | None = None
+    thumb_storage_key: str | None = None
     public_url: str
+    thumb_url: str | None = None
     asset_type: str
     mime_type: str
     width: int | None

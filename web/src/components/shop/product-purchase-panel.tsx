@@ -119,7 +119,8 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[2px] border border-rule bg-placeholder lg:aspect-[4/5]">
           {activeMedia ? (
             <MediaImage
-              objectKey={activeMedia.object_key}
+              objectKey={activeMedia.main_storage_key ?? activeMedia.object_key}
+              variant="main"
               alt={activeMedia.alt_text}
               fill
               priority
@@ -151,10 +152,10 @@ export function ProductPurchasePanel({ product }: ProductPurchasePanelProps) {
                 )}
               >
                 <MediaImage
-                  objectKey={media.object_key}
+                  objectKey={media.thumb_storage_key ?? media.object_key}
+                  variant="thumb"
                   alt={media.alt_text}
                   fill
-                  sizes="140px"
                   className="object-cover"
                 />
               </button>

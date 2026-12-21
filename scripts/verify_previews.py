@@ -119,21 +119,57 @@ def main() -> int:
                     w, h = im.size
             img_cache[img_url] = (ist, ctype, len(ibody), w, h)
         ist, ctype, sz, w, h = img_cache[img_url]
-        if ist != 200 or "image/jpeg" not in ctype.lower() or (w, h) != (1200, 630) or sz > 300 * 1024:
+        if (
+            ist != 200
+            or "image/jpeg" not in ctype.lower()
+            or (w, h) != (1200, 630)
+            or sz > 300 * 1024
+        ):
             failures.append(
                 f"{r}: bad og:image {img_url} (status={ist}, type={ctype}, size={sz}, dims={w}x{h})"
             )
 
+    # Verify Google Merchant & Meta catalog XML feeds deliver 1200x1200 JPEG <300KB images.
+    feeds_checked = 0
+    for feed_path in ("/feeds/google-merchant.xml", "/feeds/meta-catalog.xml"):
+        fst, _, fbody = fetch(f"{BASE_URL}{feed_path}")
+        if fst != 200:
+            failures.append(f"{feed_path}: HTTP {fst}")
+            continue
+        fxml = fbody.decode("utf-8", "replace")
+        feed_imgs = re.findall(r"<g:image_link>([^<]+)</g:image_link>", fxml)
+        if not feed_imgs:
+            failures.append(f"{feed_path}: no <g:image_link> entries")
+            continue
+        for img_url in feed_imgs[:5]:
+            ist, ihdrs, ibody = fetch(img_url)
+            ctype = ihdrs.get("content-type", "")
+            w = h = 0
+            if ist == 200 and "jpeg" in ctype.lower():
+                with Image.open(io.BytesIO(ibody)) as im:
+                    w, h = im.size
+            if (
+                ist != 200
+                or "image/jpeg" not in ctype.lower()
+                or (w, h) != (1200, 1200)
+                or len(ibody) > 300 * 1024
+            ):
+                failures.append(
+                    f"{feed_path}: bad feed image {img_url} "
+                    f"(status={ist}, type={ctype}, size={len(ibody)}, dims={w}x{h})"
+                )
+            feeds_checked += 1
+
     print(
         f"PREVIEWS_VERIFY routes={len(routes)} unique_images={len(img_cache)} "
         f"products_checked={len(product_paths)} collections_checked={len(collection_paths)} "
-        f"failures={len(failures)}"
+        f"feed_images_checked={feeds_checked} failures={len(failures)}"
     )
     if failures:
         for f in failures[:20]:
             print("  FAIL:", f)
         return 1
-    print("OK: All crawled URLs passed OG/Twitter/JPEG 1200x630 <300KB preview checks.")
+    print("OK: All crawled URLs passed OG 1200x630 and feed 1200x1200 JPEG <300KB checks.")
     return 0
 
 

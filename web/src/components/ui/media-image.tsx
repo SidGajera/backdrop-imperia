@@ -1,25 +1,42 @@
 "use client";
 
-import Image, { type ImageProps } from "next/image";
-import { useState } from "react";
-import { mediaImageLoader } from "@/lib/media-loader";
+import { useState, type CSSProperties, type ImgHTMLAttributes } from "react";
+import { getMediaVariantUrl, type MediaVariantKind } from "@/lib/media-loader";
 
-export type MediaImageProps = Omit<ImageProps, "src" | "loader"> & {
+export type MediaImageProps = Omit<
+  ImgHTMLAttributes<HTMLImageElement>,
+  "src" | "srcSet" | "alt" | "loading" | "decoding"
+> & {
   objectKey: string;
+  alt: string;
+  variant?: MediaVariantKind;
+  fill?: boolean;
+  priority?: boolean;
+  fetchPriority?: "high" | "low" | "auto";
+  blurDataURL?: string;
+  placeholder?: "blur" | "empty";
+  /** Retained for backward-compatibility with existing call sites; ignored in single-format mode. */
+  sizes?: string;
 };
 
 export function MediaImage({
   objectKey,
   alt,
+  variant = "main",
+  fill = false,
+  priority = false,
+  fetchPriority,
   blurDataURL,
   placeholder,
-  priority,
-  fetchPriority,
-  sizes = "(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 1280px",
+  sizes: _sizes,
+  width,
+  height,
   className,
+  style,
   onError,
   ...rest
 }: MediaImageProps) {
+  void _sizes;
   const [failed, setFailed] = useState(false);
 
   if (failed || !objectKey) {
@@ -36,17 +53,38 @@ export function MediaImage({
     );
   }
 
+  const src =
+    objectKey.startsWith("/brand/") || objectKey.startsWith("/icons/")
+      ? objectKey
+      : /^https?:\/\//i.test(objectKey)
+        ? objectKey.replace(/-(?:\d+w|main|thumb|blur)\.(?:avif|webp)$/i, `-${variant}.webp`)
+        : getMediaVariantUrl(objectKey, variant);
+
+  const useBlur = Boolean(blurDataURL) && placeholder !== "empty";
+  const mergedStyle: CSSProperties = {
+    ...(fill ? { position: "absolute", inset: 0, width: "100%", height: "100%" } : {}),
+    ...(useBlur
+      ? {
+          backgroundImage: `url("${blurDataURL}")`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : {}),
+    ...style,
+  };
+
   return (
-    <Image
-      loader={mediaImageLoader}
-      src={objectKey}
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
       alt={alt}
-      sizes={sizes}
-      priority={priority}
+      width={fill ? undefined : width}
+      height={fill ? undefined : height}
+      loading={priority ? "eager" : "lazy"}
+      decoding={priority ? "sync" : "async"}
       fetchPriority={fetchPriority ?? (priority ? "high" : undefined)}
-      blurDataURL={blurDataURL}
-      placeholder={blurDataURL ? (placeholder ?? "blur") : "empty"}
       className={className}
+      style={mergedStyle}
       onError={(event) => {
         console.error(`Media failed to load for storage_key="${objectKey}"`);
         setFailed(true);

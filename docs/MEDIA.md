@@ -119,3 +119,17 @@ Optional flags:
 - Admin action: `POST /api/v1/admin/media/regenerate-previews` (audited) and the `"Regenerate previews"` button in `/admin/media`.
 - Verification: `api\.venv\Scripts\python.exe scripts\verify_previews.py` verifies tags, HTTP `200`, `image/jpeg`, `1200x630`, `< 300 KB`, and uniqueness across crawled routes.
 - Typography note: Pillow uses `CormorantGaramond-Medium.ttf` / `HankenGrotesk-*.ttf` from `media/processing/fonts/` when present, otherwise falls back cleanly to system serif/sans fonts (`georgia.ttf`, `segoeui.ttf`).
+
+## Single-Format WebP Policy (Step 24, Supersedes Multi-Format/Multi-Width)
+Every photo keeps **exactly three files** (zero AVIF, zero extra widths, zero blur file on disk):
+1. `original/` untouched archive source (never served publicly).
+2. `derived/<base>-main.webp` at native width capped at `2560 px`, never upscaled, quality `90+` (`method=6`), pure-Pillow SSIM gate `>= 0.985` (`webp_quality`, `ssim_score`, `quality_flagged` stored in `media_assets` & `stored_files`).
+3. `derived/<base>-thumb.webp` at `480 px` wide (never upscaled) for cards, lists, cart/checkout, and admin tables.
+- Blur placeholder is stored inline as base64 `blur_data_url` in MySQL (no disk file).
+- Link preview & catalog feed exceptions (primary photo of each live product, collection, and guide, plus branded static cards):
+  - `og_preview`: progressive sRGB JPEG `1200x630` `< 300 KB` (`-og-1200w.jpg`).
+  - `feed_preview`: progressive sRGB JPEG `1200x1200` `< 300 KB` (`-feed-1200w.jpg`), wired into Google Merchant and Meta catalog XML feeds.
+- Pipeline guard: `image_quality.assert_single_delivery_format()` and `api/app/repositories/media.py` refuse AVIF or non-WebP delivery formats for photos.
+- Frontend: `MediaImage` (`web/src/components/ui/media-image.tsx`) renders a plain `<img>` with `variant="thumb"` or `variant="main"`, lazy loading (`eager` + `fetchPriority="high"` for LCP), inline blur placeholder, and neutral fallback on error.
+- Migration script: `scripts/media_consolidate.py` (`--dry-run`, `--apply --batch-size 50`, `--rollback <journal.json>`). Moves obsolete derivatives into `media/tmp/consolidate-trash/` (never deletes) and records single-hop HTTP 301 aliases in `media_key_aliases`.
+- `scripts/verify_media.py` enforces zero AVIF/disallowed delivery JPEGs, checks `main_storage_key`, `thumb_storage_key`, and `blur_data_url` on every image asset, and reports `trash_saved_mb`.

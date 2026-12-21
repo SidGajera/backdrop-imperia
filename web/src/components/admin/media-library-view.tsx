@@ -12,6 +12,7 @@ import { MediaQuarantinePanel } from "@/components/admin/media-quarantine-panel"
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
+import { MediaImage } from "@/components/ui/media-image";
 import { adminFetch, adminUploadWithProgress, can } from "@/lib/admin-client";
 import { API_ROUTES } from "@/lib/api-routes";
 
@@ -213,11 +214,12 @@ export function MediaLibraryView() {
           {items.map((m) => (
             <article key={m.id} className="flex flex-col rounded-[2px] border border-rule bg-white p-2">
               <div className="relative aspect-[4/3] overflow-hidden rounded-[2px] bg-placeholder">
-                <img
-                  src={m.public_url}
+                <MediaImage
+                  objectKey={m.storage_key}
+                  variant="thumb"
                   alt={m.alt_text}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
+                  fill
+                  className="object-cover"
                 />
                 {m.is_primary ? (
                   <span className="absolute left-1.5 top-1.5 rounded-[2px] bg-ink px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-ivory">

@@ -12,6 +12,7 @@ import {
 import { buttonClasses } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
+import { MediaImage } from "@/components/ui/media-image";
 import { adminFetch, adminUploadWithProgress, can } from "@/lib/admin-client";
 import { API_ROUTES } from "@/lib/api-routes";
 import { ROUTES } from "@/lib/routes";
@@ -659,9 +660,12 @@ export function ProductEditor({ productId }: { productId?: number }) {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
             {media.map((m) => (
               <div key={m.id} className="rounded-[2px] border border-rule bg-ivory/40 p-2">
-                <img
-                  src={m.public_url}
+                <MediaImage
+                  objectKey={m.public_url}
+                  variant="thumb"
                   alt={m.alt_text}
+                  width={240}
+                  height={180}
                   className="aspect-[4/3] w-full rounded-[2px] object-cover"
                 />
                 <p className="mt-2 truncate text-xs text-ink">{m.alt_text}</p>

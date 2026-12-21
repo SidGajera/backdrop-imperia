@@ -39,21 +39,28 @@ API_DIR = REPO_ROOT / "api"
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
-from app.core.config import get_settings
-from app.core.database import get_session_factory
-from app.core.media_paths import (
+from app.core.config import get_settings  # noqa: E402
+from app.core.database import get_session_factory  # noqa: E402
+from app.core.media_paths import (  # noqa: E402
     ALLOWED_MEDIA_EXTENSIONS,
     ALLOWED_TOP_LEVEL_DIRS,
     MAX_DIR_DEPTH,
     MAX_ENTRIES_PER_DIR,
     is_valid_readable_key,
 )
-from app.core.storage_keys import validate_storage_key
-from app.core.ulid import generate_ulid
-from app.models.catalog import StoredFile
+from app.core.storage_keys import validate_storage_key  # noqa: E402
+from app.core.ulid import generate_ulid  # noqa: E402
+from app.models.catalog import MediaAsset, StoredFile  # noqa: E402
 
 IGNORED_NAMES = {".gitkeep", ".ds_store", "thumbs.db", "readme.md"}
-EXCLUDED_TOP_LEVEL_DIRS = {"processing", "storage-config", "manifests", "originals", "derived"}
+EXCLUDED_TOP_LEVEL_DIRS = {
+    "processing",
+    "storage-config",
+    "manifests",
+    "originals",
+    "derived",
+    "tmp",
+}
 MIME_OVERRIDES = {
     ".avif": "image/avif",
     ".webp": "image/webp",
@@ -86,6 +93,10 @@ def infer_kind(storage_key: str) -> str:
     name = storage_key.rsplit("/", 1)[-1]
     if name.endswith(".pdf") or storage_key.startswith("documents/"):
         return "invoice_pdf"
+    if name.endswith("-og-1200w.jpg") or (name.startswith("og-") and name.endswith("-1200w.jpg")):
+        return "og_preview"
+    if name.endswith("-feed-1200w.jpg"):
+        return "feed_preview"
     if name == "blur.webp" or name.endswith("-blur.webp"):
         return "blur"
     if name.startswith("poster.") or "-poster." in name:
@@ -97,7 +108,9 @@ def infer_kind(storage_key: str) -> str:
     return "image_variant"
 
 
-def scan_disk(media_root: Path) -> tuple[dict[str, Path], list[str], list[str], list[str], list[str]]:
+def scan_disk(
+    media_root: Path,
+) -> tuple[dict[str, Path], list[str], list[str], list[str], list[str]]:
     """Scan MEDIA_ROOT and return (files, outside_layout, over_limit_dirs, too_deep, bad_exts)."""
     files: dict[str, Path] = {}
     outside_layout: list[str] = []
@@ -249,6 +262,38 @@ def verify(
 
     with get_session_factory()() as db:
         db_rows = list(db.scalars(select(StoredFile)).all())
+        image_assets = list(
+            db.scalars(
+                select(MediaAsset).where(
+                    MediaAsset.kind == "image", MediaAsset.deleted_at.is_(None)
+                )
+            ).all()
+        )
+
+    duplicate_formats: list[str] = []
+    missing_single_format: list[str] = []
+    for key in disk_files:
+        if key.endswith(".avif"):
+            duplicate_formats.append(key)
+        elif key.endswith((".jpg", ".jpeg")) and "/original/" not in f"/{key}":
+            is_static_og = key.startswith("site/") and "/og-" in key and key.endswith("-1200w.jpg")
+            if not is_static_og and not key.endswith(
+                ("-og-1200w.jpg", "-feed-1200w.jpg", "-original.jpg")
+            ):
+                duplicate_formats.append(key)
+
+    for asset in image_assets:
+        if not asset.main_storage_key or asset.main_storage_key not in disk_files:
+            missing_single_format.append(f"asset:{asset.id}:main")
+        if not asset.thumb_storage_key or asset.thumb_storage_key not in disk_files:
+            missing_single_format.append(f"asset:{asset.id}:thumb")
+        if not asset.blur_data_url:
+            missing_single_format.append(f"asset:{asset.id}:blur_data_url")
+
+    trash_dir = media_root / "tmp" / "consolidate-trash"
+    trash_bytes = 0
+    if trash_dir.is_dir():
+        trash_bytes = sum(f.stat().st_size for f in trash_dir.rglob("*") if f.is_file())
 
     db_keys: set[str] = set()
     for row in db_rows:
@@ -284,8 +329,15 @@ def verify(
         f"checksum_mismatches={len(mismatches)} invalid_keys={len(invalid_keys)} "
         f"bad_names={len(bad_names)} extra_media_dirs={len(extra_media_dirs)} "
         f"outside_layout={len(outside_layout)} over_limit_dirs={len(over_limit_dirs)} "
-        f"too_deep={len(too_deep)} bad_exts={len(bad_exts)}"
+        f"too_deep={len(too_deep)} bad_exts={len(bad_exts)} "
+        f"duplicate_formats={len(duplicate_formats)} "
+        f"missing_single_format={len(missing_single_format)} "
+        f"trash_saved_mb={trash_bytes/1024/1024:.2f}"
     )
+    if duplicate_formats:
+        print("DUPLICATE_FORMATS (first 10):", duplicate_formats[:10])
+    if missing_single_format:
+        print("MISSING_SINGLE_FORMAT (first 10):", missing_single_format[:10])
     if invalid_keys:
         print("INVALID_KEYS (first 10):", invalid_keys[:10])
     if bad_names:
@@ -318,6 +370,8 @@ def verify(
         or over_limit_dirs
         or too_deep
         or bad_exts
+        or duplicate_formats
+        or missing_single_format
     ):
         print("FAIL: Media verification found discrepancies.")
         return 1

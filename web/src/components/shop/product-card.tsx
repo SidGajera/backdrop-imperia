@@ -33,7 +33,8 @@ export function ProductCard({
       <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[2px] border border-rule/80 bg-placeholder">
         {media ? (
           <MediaImage
-            objectKey={media.object_key}
+            objectKey={media.thumb_storage_key ?? media.object_key}
+            variant="thumb"
             alt={media.alt_text}
             fill
             priority={priority}

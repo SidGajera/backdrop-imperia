@@ -34,26 +34,37 @@ from PIL import Image, ImageFilter, ImageOps
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 API_DIR = REPO_ROOT / "api"
+PROC_DIR = Path(__file__).resolve().parent
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
+if str(PROC_DIR) not in sys.path:
+    sys.path.insert(0, str(PROC_DIR))
 
-from app.core.config import get_settings
-from app.core.database import get_session_factory
-from app.core.media_paths import (
+from app.core.config import get_settings  # noqa: E402
+from app.core.database import get_session_factory  # noqa: E402
+from app.core.media_paths import (  # noqa: E402
     build_product_derived_key,
     build_product_original_key,
     build_scoped_key,
     build_video_key,
     slugify_segment,
 )
-from app.core.ulid import generate_ulid
-from app.integrations.storage import StorageAdapter, get_storage_adapter
-from app.models.catalog import StoredFile
-from app.repositories.media import upsert_media_asset
-from app.schemas.media import MediaAssetRegisterRequest
-from sqlalchemy import select
+from app.core.ulid import generate_ulid  # noqa: E402
+from app.integrations.storage import StorageAdapter, get_storage_adapter  # noqa: E402
+from app.models.catalog import StoredFile  # noqa: E402
+from app.repositories.media import upsert_media_asset  # noqa: E402
+from app.schemas.media import MediaAssetRegisterRequest  # noqa: E402
+from image_quality import (  # noqa: E402
+    MAIN_MAX_WIDTH,
+    THUMB_WIDTH,
+    assert_single_delivery_format,
+    encode_blur_data_url,
+    encode_main_webp,
+    encode_thumb_webp,
+)
+from sqlalchemy import select  # noqa: E402
 
-IMAGE_WIDTHS = (320, 640, 960, 1280, 1920)
+IMAGE_WIDTHS = (THUMB_WIDTH, MAIN_MAX_WIDTH)
 BLUR_WIDTH = 20
 DEFAULT_MAX_IMAGE_BYTES = 25 * 1024 * 1024
 DEFAULT_MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -269,7 +280,6 @@ def process_image(
 
     src_w, src_h = clean_img.size
     variants: dict[str, dict[str, Any]] = {}
-    encoded_cache: dict[tuple[int, int], tuple[bytes, bytes]] = {}
     stored_files: list[dict[str, Any]] = []
     if original_key is not None and original_bytes is not None:
         stored_files.append(
@@ -284,85 +294,58 @@ def process_image(
             }
         )
 
-    for target_w in IMAGE_WIDTHS:
-        actual_w = min(target_w, src_w)
-        actual_h = max(1, round(actual_w * (src_h / src_w)))
-        dims = (actual_w, actual_h)
+    main_res = encode_main_webp(clean_img, max_width=MAIN_MAX_WIDTH)
+    thumb_bytes, thumb_w, thumb_h = encode_thumb_webp(clean_img, thumb_width=THUMB_WIDTH)
+    blur_data_url = encode_blur_data_url(clean_img)
 
-        webp_path = out_dir / f"{target_w}w.webp"
-        avif_path = out_dir / f"{target_w}w.avif"
+    main_key = _derived_key("main", "webp")
+    thumb_key = _derived_key("thumb", "webp")
+    assert_single_delivery_format([main_key, thumb_key])
 
-        if dims in encoded_cache:
-            webp_bytes, avif_bytes = encoded_cache[dims]
-            webp_path.write_bytes(webp_bytes)
-            avif_path.write_bytes(avif_bytes)
-        else:
-            resized = (
-                clean_img
-                if actual_w == src_w
-                else clean_img.resize((actual_w, actual_h), Image.Resampling.LANCZOS)
-            )
-            # No EXIF passed => GPS and camera location metadata stripped from every variant.
-            resized.save(webp_path, format="WEBP", quality=82, method=4)
-            resized.save(avif_path, format="AVIF", quality=55, speed=8)
-            webp_bytes = webp_path.read_bytes()
-            avif_bytes = avif_path.read_bytes()
-            encoded_cache[dims] = (webp_bytes, avif_bytes)
+    main_url = storage.put_bytes(main_key, main_res.data, "image/webp")
+    thumb_url = storage.put_bytes(thumb_key, thumb_bytes, "image/webp")
 
-        webp_key = _derived_key(target_w, "webp")
-        avif_key = _derived_key(target_w, "avif")
-        webp_url = storage.put_bytes(webp_key, webp_bytes, "image/webp")
-        avif_url = storage.put_bytes(avif_key, avif_bytes, "image/avif")
-        stored_files.append(
-            {
-                "key": webp_key,
-                "kind": "image_variant",
-                "mime": "image/webp",
-                "bytes": len(webp_bytes),
-                "width": actual_w,
-                "height": actual_h,
-                "checksum": _sha256_bytes(webp_bytes),
-            }
-        )
-        stored_files.append(
-            {
-                "key": avif_key,
-                "kind": "image_variant",
-                "mime": "image/avif",
-                "bytes": len(avif_bytes),
-                "width": actual_w,
-                "height": actual_h,
-                "checksum": _sha256_bytes(avif_bytes),
-            }
-        )
-
-        variants[str(target_w)] = {
-            "width": actual_w,
-            "height": actual_h,
-            "webp": {"key": webp_key, "url": webp_url, "bytes": len(webp_bytes)},
-            "avif": {"key": avif_key, "url": avif_url, "bytes": len(avif_bytes)},
-        }
-
-    blur_path = out_dir / "blur.webp"
-    blur_data_url = _encode_blur_placeholder(clean_img, blur_path)
-    blur_bytes = blur_path.read_bytes()
-    blur_key = _derived_key("blur", "webp")
-    blur_url = storage.put_bytes(blur_key, blur_bytes, "image/webp")
     stored_files.append(
         {
-            "key": blur_key,
-            "kind": "blur",
+            "key": main_key,
+            "kind": "image_variant",
             "mime": "image/webp",
-            "bytes": len(blur_bytes),
-            "width": BLUR_WIDTH,
-            "height": max(1, round(BLUR_WIDTH * (src_h / src_w))),
-            "checksum": _sha256_bytes(blur_bytes),
+            "bytes": len(main_res.data),
+            "width": main_res.width,
+            "height": main_res.height,
+            "quality": main_res.quality,
+            "ssim_score": main_res.ssim,
+            "checksum": _sha256_bytes(main_res.data),
+        }
+    )
+    stored_files.append(
+        {
+            "key": thumb_key,
+            "kind": "image_variant",
+            "mime": "image/webp",
+            "bytes": len(thumb_bytes),
+            "width": thumb_w,
+            "height": thumb_h,
+            "checksum": _sha256_bytes(thumb_bytes),
         }
     )
 
+    variants["main"] = {
+        "width": main_res.width,
+        "height": main_res.height,
+        "quality": main_res.quality,
+        "ssim": main_res.ssim,
+        "flagged": main_res.flagged,
+        "webp": {"key": main_key, "url": main_url, "bytes": len(main_res.data)},
+    }
+    variants["thumb"] = {
+        "width": thumb_w,
+        "height": thumb_h,
+        "webp": {"key": thumb_key, "url": thumb_url, "bytes": len(thumb_bytes)},
+    }
+
     shutil.rmtree(out_dir, ignore_errors=True)
 
-    primary_key = _derived_key(1280, "webp")
     return {
         "asset_id": asset_id,
         "asset_type": "image",
@@ -370,14 +353,19 @@ def process_image(
         "source_mime": mime_type,
         "source_bytes": source_path.stat().st_size,
         "exif_gps_detected_and_stripped": had_gps,
-        "width": src_w,
-        "height": src_h,
+        "width": main_res.width,
+        "height": main_res.height,
         "duration_seconds": None,
-        "object_key": primary_key,
+        "object_key": main_key,
+        "main_storage_key": main_key,
+        "thumb_storage_key": thumb_key,
+        "webp_quality": main_res.quality,
+        "ssim_score": main_res.ssim,
+        "quality_flagged": main_res.flagged,
         "original_key": original_key,
         "alt_text": _human_alt_from_filename(source_path.name),
         "blur_data_url": blur_data_url,
-        "blur": {"key": blur_key, "url": blur_url, "width": BLUR_WIDTH},
+        "blur": {"inline": True, "width": BLUR_WIDTH},
         "variants": variants,
         "stored_files": stored_files,
     }
@@ -534,6 +522,11 @@ def process_video(
 def register_in_db(manifest: dict[str, Any]) -> int:
     payload = MediaAssetRegisterRequest(
         object_key=manifest["object_key"],
+        main_storage_key=manifest.get("main_storage_key"),
+        thumb_storage_key=manifest.get("thumb_storage_key"),
+        webp_quality=manifest.get("webp_quality"),
+        ssim_score=manifest.get("ssim_score"),
+        quality_flagged=bool(manifest.get("quality_flagged", False)),
         asset_type=manifest["asset_type"],
         mime_type="image/webp" if manifest["asset_type"] == "image" else "video/mp4",
         width=manifest["width"],
@@ -541,12 +534,7 @@ def register_in_db(manifest: dict[str, Any]) -> int:
         duration_seconds=manifest["duration_seconds"],
         alt_text=manifest["alt_text"],
         blur_data_url=manifest["blur_data_url"],
-        variants_json={
-            "asset_id": manifest["asset_id"],
-            "blur": manifest["blur"],
-            "variants": manifest["variants"],
-            "exif_gps_detected_and_stripped": manifest["exif_gps_detected_and_stripped"],
-        },
+        variants_json=manifest["variants"],
         status="ready",
     )
     session_factory = get_session_factory()
@@ -568,12 +556,18 @@ def register_in_db(manifest: dict[str, Any]) -> int:
                         bytes=int(sf["bytes"]),
                         width=sf.get("width"),
                         height=sf.get("height"),
+                        quality=sf.get("quality"),
+                        ssim_score=sf.get("ssim_score"),
                         checksum_sha256=checksum,
                         status="ready",
                     )
                 )
             else:
                 existing_sf.bytes = int(sf["bytes"])
+                existing_sf.width = sf.get("width")
+                existing_sf.height = sf.get("height")
+                existing_sf.quality = sf.get("quality")
+                existing_sf.ssim_score = sf.get("ssim_score")
                 existing_sf.checksum_sha256 = checksum
                 existing_sf.status = "ready"
         session.commit()
