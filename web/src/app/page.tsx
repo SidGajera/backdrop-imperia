@@ -10,6 +10,7 @@ import { MediaImage } from "@/components/ui/media-image";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import {
   formatInrFromPaise,
+  getCmsBundle,
   listProducts,
   type ProductListItem,
 } from "@/lib/api-client";
@@ -147,6 +148,7 @@ async function fetchProductMedia(slug: string) {
 
 export default async function HomePage() {
   const [
+    cmsBundle,
     bestsellers,
     newbornMedia,
     birthdayMedia,
@@ -155,6 +157,7 @@ export default async function HomePage() {
     textureMedia,
     studioMedia,
   ] = await Promise.all([
+    getCmsBundle({ next: { revalidate: 30 } }),
     fetchBestsellers(),
     fetchProductMedia("newborn-boho"),
     fetchCollectionMedia("birthday"),
@@ -163,6 +166,17 @@ export default async function HomePage() {
     fetchCollectionMedia("texture"),
     fetchCollectionMedia("luxury"),
   ]);
+  const trustStats = cmsBundle?.trust_stats ?? [];
+  const yearsStat = trustStats.find((s) => s.stat_key === "years_printing");
+  const deliveriesStat = trustStats.find((s) => s.stat_key === "deliveries_made");
+  const studiosStat = trustStats.find((s) => s.stat_key === "studios_supplied");
+  const yearsValue = yearsStat?.value_text ?? siteConfig.brand.yearsInBusiness;
+  const deliveriesValue = deliveriesStat?.value_text ?? siteConfig.brand.deliveriesMade;
+  const studiosValue = studiosStat?.value_text ?? siteConfig.brand.studiosSupplied;
+  const homeFaqs =
+    cmsBundle?.home_faqs && cmsBundle.home_faqs.length > 0
+      ? cmsBundle.home_faqs.map((f) => ({ question: f.question, answer: f.answer }))
+      : HOME_FAQS;
   const momentMediaBySlug: Record<string, typeof newbornMedia> = {
     newborn: newbornMedia,
     birthday: birthdayMedia,
@@ -218,7 +232,7 @@ export default async function HomePage() {
             <div className="mt-10 hidden items-center gap-10 lg:flex">
               <div>
                 <p className="font-display text-[30px] font-medium leading-none text-ink">
-                  {siteConfig.brand.yearsInBusiness} years
+                  {yearsValue} years
                 </p>
                 <p className="mt-1 font-body text-[13px] text-muted">
                   printing backdrops
@@ -226,7 +240,7 @@ export default async function HomePage() {
               </div>
               <div>
                 <p className="font-display text-[30px] font-medium leading-none text-ink">
-                  {siteConfig.brand.deliveriesMade}
+                  {deliveriesValue}
                 </p>
                 <p className="mt-1 font-body text-[13px] text-muted">
                   deliveries made
@@ -304,7 +318,7 @@ export default async function HomePage() {
               <div className="rounded-[2px] bg-linen px-4 py-4">
                 <Icon name="fifteen-years" size={28} className="mb-2 text-ink" />
                 <p className="font-display text-[26px] font-medium leading-none text-ink">
-                  {siteConfig.brand.yearsInBusiness} years
+                  {yearsValue} years
                 </p>
                 <p className="mt-1 font-body text-[12.5px] text-muted">
                   in the business
@@ -313,7 +327,7 @@ export default async function HomePage() {
               <div className="rounded-[2px] bg-linen px-4 py-4">
                 <Icon name="delivery" size={28} className="mb-2 text-ink" />
                 <p className="font-display text-[26px] font-medium leading-none text-ink">
-                  {siteConfig.brand.deliveriesMade}
+                  {deliveriesValue}
                 </p>
                 <p className="mt-1 font-body text-[12.5px] text-muted">
                   deliveries made
@@ -330,28 +344,28 @@ export default async function HomePage() {
           <div className="flex flex-col items-center">
             <Icon name="fifteen-years" size={38} className="mb-3 text-ivory" />
             <p className="font-display text-[44px] font-medium leading-none text-ivory">
-              {siteConfig.brand.yearsInBusiness}
+              {yearsValue}
             </p>
             <p className="mt-2 font-body text-[13.5px] text-ivory/80">
-              years in the backdrop business
+              {yearsStat?.label ?? "years in the backdrop business"}
             </p>
           </div>
           <div className="flex flex-col items-center">
             <Icon name="delivery" size={38} className="mb-3 text-ivory" />
             <p className="font-display text-[44px] font-medium leading-none text-ivory">
-              {siteConfig.brand.deliveriesMade}
+              {deliveriesValue}
             </p>
             <p className="mt-2 font-body text-[13.5px] text-ivory/80">
-              deliveries to studios and families
+              {deliveriesStat?.label ?? "deliveries to studios and families"}
             </p>
           </div>
           <div className="flex flex-col items-center">
             <Icon name="studio-sets" size={38} className="mb-3 text-ivory" />
             <p className="font-display text-[44px] font-medium leading-none text-ivory">
-              {siteConfig.brand.studiosSupplied}
+              {studiosValue}
             </p>
             <p className="mt-2 font-body text-[13.5px] text-ivory/80">
-              studios we supply
+              {studiosStat?.label ?? "studios we supply"}
             </p>
           </div>
         </Container>
@@ -689,7 +703,7 @@ export default async function HomePage() {
           </div>
 
           <div className="col-span-7 divide-y divide-rule border-y border-rule">
-            {HOME_FAQS.map((faq) => (
+            {homeFaqs.map((faq) => (
               <details key={faq.question} className="group py-1">
                 <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 font-display text-[24px] font-medium text-ink transition-colors hover:text-gold-text [&::-webkit-details-marker]:hidden">
                   <span>{faq.question}</span>

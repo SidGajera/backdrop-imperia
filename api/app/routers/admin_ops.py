@@ -88,6 +88,8 @@ SETTING_KEYS = (
     "payment_whatsapp_enabled",
     "payment_methods_label",
     "payment_gateway_label",
+    "social_links_json",
+    "price_filter_buckets_json",
 )
 
 SETTING_DEFAULTS: dict[str, str] = {

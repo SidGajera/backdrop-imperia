@@ -3,8 +3,11 @@ import Link from "next/link";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { getCmsGuides } from "@/lib/api-client";
 import { GUIDES } from "@/lib/guides-content";
 import { buildBreadcrumbJsonLd, buildMetadata, staticPreviewKey } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   ...buildMetadata({
@@ -22,7 +25,17 @@ export const metadata: Metadata = {
   },
 };
 
-export default function GuidesIndexPage() {
+export default async function GuidesIndexPage() {
+  const cmsGuides = await getCmsGuides();
+  const guides =
+    cmsGuides.length > 0
+      ? cmsGuides.map((g) => ({
+          slug: g.slug,
+          title: g.title,
+          description: g.description,
+          readingMinutes: g.reading_minutes,
+        }))
+      : GUIDES;
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: "Guides", path: "/guides" },
@@ -46,7 +59,7 @@ export default function GuidesIndexPage() {
         </p>
 
         <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {GUIDES.map((guide) => (
+          {guides.map((guide) => (
             <Link
               key={guide.slug}
               href={`/guides/${guide.slug}`}

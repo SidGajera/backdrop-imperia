@@ -11,11 +11,22 @@ import { Logo } from "@/components/ui/logo";
 import { getCart } from "@/lib/api-client";
 import { buildWhatsAppUrl, siteConfig } from "@/lib/site-config";
 
-type HeaderProps = {
-  bagCount?: number;
+type NavLink = {
+  label: string;
+  href: string;
+  open_new_tab?: boolean;
 };
 
-export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
+type HeaderProps = {
+  bagCount?: number;
+  menuItems?: NavLink[];
+};
+
+export function Header({ bagCount: initialBagCount = 0, menuItems }: HeaderProps) {
+  const navItems: NavLink[] =
+    menuItems && menuItems.length > 0
+      ? menuItems
+      : siteConfig.navigation.main.map((i) => ({ label: i.label, href: i.href }));
   const router = useRouter();
   const [bagCount, setBagCount] = useState(initialBagCount);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -92,10 +103,12 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
           aria-label="Primary navigation"
           className="hidden items-center gap-5 lg:flex xl:gap-7"
         >
-          {siteConfig.navigation.main.map((item) => (
+          {navItems.map((item) => (
             <Link
-              key={item.href}
+              key={`${item.href}-${item.label}`}
               href={item.href}
+              target={item.open_new_tab ? "_blank" : undefined}
+              rel={item.open_new_tab ? "noopener noreferrer" : undefined}
               className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[2px] font-body text-[14.5px] font-normal text-ink transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-text"
             >
               {item.label}
@@ -248,9 +261,9 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
           className="border-t border-rule bg-ivory lg:hidden"
         >
           <Container className="flex flex-col py-4">
-            {siteConfig.navigation.main.map((item) => (
+            {navItems.map((item) => (
               <Link
-                key={item.href}
+                key={`m-${item.href}-${item.label}`}
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
                 className="flex min-h-[48px] items-center border-b border-rule/70 font-body text-[16px] text-ink transition-colors hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"

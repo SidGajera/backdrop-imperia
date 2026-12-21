@@ -5,6 +5,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ShareButtons } from "@/components/ui/share-buttons";
+import { getCmsGuideBySlug } from "@/lib/api-client";
 import { GUIDES, getGuideBySlug } from "@/lib/guides-content";
 import {
   buildBreadcrumbJsonLd,
@@ -13,6 +14,8 @@ import {
   SCHEMA_ORG_CONTEXT,
 } from "@/lib/seo";
 import { siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return GUIDES.map((g) => ({ slug: g.slug }));
@@ -24,7 +27,16 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const guide = getGuideBySlug(slug);
+  const cmsGuide = await getCmsGuideBySlug(slug);
+  const guide = cmsGuide
+    ? {
+        slug: cmsGuide.slug,
+        title: cmsGuide.title,
+        description: cmsGuide.description,
+        publishedAt: cmsGuide.published_at ?? "2026-12-01",
+        sections: cmsGuide.sections_json,
+      }
+    : getGuideBySlug(slug);
   if (!guide) return { title: "Guide not found" };
   return buildMetadata({
     title: guide.title,
@@ -42,7 +54,16 @@ export default async function GuideDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const guide = getGuideBySlug(slug);
+  const cmsGuide = await getCmsGuideBySlug(slug);
+  const guide = cmsGuide
+    ? {
+        slug: cmsGuide.slug,
+        title: cmsGuide.title,
+        description: cmsGuide.description,
+        publishedAt: cmsGuide.published_at ?? "2026-12-01",
+        sections: cmsGuide.sections_json,
+      }
+    : getGuideBySlug(slug);
   if (!guide) notFound();
 
   const baseUrl = siteConfig.brand.url.replace(/\/+$/, "");

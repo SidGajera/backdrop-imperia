@@ -4,10 +4,31 @@ import { Container } from "@/components/ui/container";
 import { Logo } from "@/components/ui/logo";
 import { buildWhatsAppUrl, cleanPublicValue, siteConfig } from "@/lib/site-config";
 
-export function Footer() {
+type FooterLink = { label: string; href: string };
+
+type FooterProps = {
+  shopLinks?: FooterLink[];
+  companyLinks?: FooterLink[];
+  helpLinks?: FooterLink[];
+};
+
+export function Footer({ shopLinks, companyLinks, helpLinks }: FooterProps) {
   const whatsappUrl = buildWhatsAppUrl(
     "Hello Backdrop Imperia, I have a question about a backdrop.",
   );
+  const shop = shopLinks && shopLinks.length > 0 ? shopLinks : [...siteConfig.navigation.footer.shop];
+  const company =
+    companyLinks && companyLinks.length > 0
+      ? companyLinks
+      : [...siteConfig.navigation.footer.company];
+  const help =
+    helpLinks && helpLinks.length > 0
+      ? helpLinks
+      : [
+          ...siteConfig.navigation.footer.help,
+          { label: "Shoot Planner", href: "/planner" },
+          { label: "Verified reviews", href: "/reviews" },
+        ];
 
   return (
     <footer className="bg-ink text-ivory">
@@ -38,7 +59,7 @@ export function Footer() {
                 Shop
               </h2>
               <ul className="mt-3">
-                {siteConfig.navigation.footer.shop.map((item) => (
+                {shop.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
@@ -56,7 +77,7 @@ export function Footer() {
                 Company
               </h2>
               <ul className="mt-3">
-                {siteConfig.navigation.footer.company.map((item) => (
+                {company.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
@@ -74,7 +95,7 @@ export function Footer() {
                 Help
               </h2>
               <ul className="mt-3">
-                {siteConfig.navigation.footer.help.map((item) => (
+                {help.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
@@ -84,22 +105,6 @@ export function Footer() {
                     </Link>
                   </li>
                 ))}
-                <li>
-                  <Link
-                    href="/planner"
-                    className="inline-flex min-h-[44px] items-center font-body text-[14px] text-ivory/90 transition-colors hover:text-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-light"
-                  >
-                    Shoot Planner
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/reviews"
-                    className="inline-flex min-h-[44px] items-center font-body text-[14px] text-ivory/90 transition-colors hover:text-gold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-light"
-                  >
-                    Verified reviews
-                  </Link>
-                </li>
               </ul>
             </div>
 

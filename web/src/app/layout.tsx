@@ -11,6 +11,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
 import { FirstOrderPopup } from "@/components/ui/first-order-popup";
 import { OfflineBanner } from "@/components/ui/offline-banner";
+import { getCmsBundle } from "@/lib/api-client";
 import {
   buildLocalBusinessJsonLd,
   buildOrganizationJsonLd,
@@ -105,6 +106,11 @@ export default async function RootLayout({
   // Reading request headers ensures Next.js renders every route dynamically
   // with the per-request CSP nonce stamped on hydration scripts.
   await headers();
+  const cms = await getCmsBundle({ next: { revalidate: 30 } });
+  const headerMenu = cms?.menus?.header_main;
+  const footerShop = cms?.menus?.footer_shop;
+  const footerCompany = cms?.menus?.footer_company;
+  const footerHelp = cms?.menus?.footer_help;
   return (
     <html
       lang={siteConfig.brand.hreflang}
@@ -128,13 +134,17 @@ export default async function RootLayout({
         <OfflineBanner />
         <HideOnAdmin>
           <AnnouncementBar />
-          <Header />
+          <Header menuItems={headerMenu} />
         </HideOnAdmin>
         <main id="main-content" className="flex-1">
           {children}
         </main>
         <HideOnAdmin>
-          <Footer />
+          <Footer
+            shopLinks={footerShop}
+            companyLinks={footerCompany}
+            helpLinks={footerHelp}
+          />
           <FirstOrderPopup />
           <AnalyticsProvider />
           <ConsentBanner />

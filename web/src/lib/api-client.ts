@@ -462,3 +462,158 @@ export async function confirmNewsletter(
     { method: "POST" },
   );
 }
+
+export type CmsMenuItem = {
+  id: number;
+  label: string;
+  href: string;
+  open_new_tab: boolean;
+};
+
+export type CmsTrustStat = {
+  id: number;
+  stat_key: string;
+  value_text: string;
+  label: string;
+  icon_name: string;
+  last_verified_at: string | null;
+  sort_order: number;
+  is_visible: boolean;
+};
+
+export type CmsFaqItem = {
+  id: number;
+  group_name: string;
+  question: string;
+  answer: string;
+  show_on_home: boolean;
+  sort_order: number;
+};
+
+export type CmsGuideItem = {
+  id: number;
+  slug: string;
+  title: string;
+  description: string;
+  reading_minutes: number;
+  sections_json: Array<{ heading: string; paragraphs: string[] }>;
+  published_at: string | null;
+  status: string;
+};
+
+export type CmsPageItem = {
+  id: number;
+  slug: string;
+  title: string;
+  eyebrow: string | null;
+  body_text: string;
+  payload_json: Record<string, unknown> | null;
+  seo_title: string | null;
+  seo_description: string | null;
+  status: string;
+};
+
+export type CmsHomepageSection = {
+  id: number;
+  section_key: string;
+  section_type: string;
+  title: string;
+  sort_order: number;
+  is_visible: boolean;
+  payload_json: Record<string, unknown>;
+};
+
+export type CmsBanner = {
+  id: number;
+  placement: string;
+  title: string;
+  body_text: string;
+  link_url: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+};
+
+export type CmsBundle = {
+  cache_version: number;
+  menus: Record<string, CmsMenuItem[]>;
+  trust_stats: CmsTrustStat[];
+  banners: CmsBanner[];
+  feature_flags: Record<string, boolean>;
+  home_faqs: CmsFaqItem[];
+  templates: Record<string, string>;
+  settings: PublicSiteSettings;
+};
+
+export async function getCmsBundle(init?: RequestInit): Promise<CmsBundle | null> {
+  try {
+    return await apiRequest<CmsBundle>(API_ROUTES.cmsBundle, {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getCmsFaqs(init?: RequestInit): Promise<CmsFaqItem[]> {
+  try {
+    return await apiRequest<CmsFaqItem[]>(API_ROUTES.cmsFaqs, {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function getCmsGuides(init?: RequestInit): Promise<CmsGuideItem[]> {
+  try {
+    return await apiRequest<CmsGuideItem[]>(API_ROUTES.cmsGuides, {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function getCmsGuideBySlug(
+  slug: string,
+  init?: RequestInit,
+): Promise<CmsGuideItem | null> {
+  try {
+    return await apiRequest<CmsGuideItem>(API_ROUTES.cmsGuide(slug), {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getCmsPage(
+  slug: string,
+  init?: RequestInit,
+): Promise<CmsPageItem | null> {
+  try {
+    return await apiRequest<CmsPageItem>(API_ROUTES.cmsPage(slug), {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getCmsHomepageSections(
+  init?: RequestInit,
+): Promise<CmsHomepageSection[]> {
+  try {
+    return await apiRequest<CmsHomepageSection[]>(API_ROUTES.cmsHomepage, {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return [];
+  }
+}

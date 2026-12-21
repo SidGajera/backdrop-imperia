@@ -3,6 +3,7 @@
 import {
   ArrowLeftRight,
   ClipboardList,
+  FileText,
   FolderOpen,
   Image as ImageIcon,
   LayoutDashboard,
@@ -172,6 +173,7 @@ const NAV_ITEMS = [
   { href: ROUTES.adminRedirects, label: "Redirects", icon: ArrowLeftRight, perm: "redirects:read" },
   { href: ROUTES.adminCoupons, label: "Coupons", icon: Ticket, perm: "coupons:read" },
   { href: ROUTES.adminCustomers, label: "Customers", icon: Users, perm: "customers:read" },
+  { href: ROUTES.adminContent, label: "Content (CMS)", icon: FileText, perm: "cms:read" },
   { href: ROUTES.adminSettings, label: "Settings & policies", icon: Settings, perm: "settings:read" },
   { href: ROUTES.adminUsers, label: "Admin users", icon: UserCog, perm: "users:read" },
   { href: ROUTES.adminAuditLog, label: "Audit log", icon: ShieldCheck, perm: "audit:read" },

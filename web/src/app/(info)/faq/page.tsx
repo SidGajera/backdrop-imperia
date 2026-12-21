@@ -4,8 +4,11 @@ import { Plus } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { getCmsFaqs } from "@/lib/api-client";
 import { buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { cleanPublicValue, siteConfig } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = buildMetadata({
   title: "Frequently Asked Questions",
@@ -88,11 +91,24 @@ const FAQ_GROUPS = [
   },
 ] as const;
 
-export default function FaqPage() {
+export default async function FaqPage() {
+  const cmsFaqs = await getCmsFaqs();
+  const nonHomeFaqs = cmsFaqs.filter((f) => f.group_name.toLowerCase() !== "home");
+  const groupsMap = new Map<string, Array<{ q: string; a: string }>>();
+  for (const row of nonHomeFaqs) {
+    const list = groupsMap.get(row.group_name) ?? [];
+    list.push({ q: row.question, a: row.answer });
+    groupsMap.set(row.group_name, list);
+  }
+  const faqGroups =
+    groupsMap.size > 0
+      ? Array.from(groupsMap.entries()).map(([heading, items]) => ({ heading, items }))
+      : FAQ_GROUPS.map((g) => ({ heading: g.heading, items: [...g.items] }));
+
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQ_GROUPS.flatMap((group) =>
+    mainEntity: faqGroups.flatMap((group) =>
       group.items.map((item) => ({
         "@type": "Question",
         name: item.q,
@@ -117,7 +133,7 @@ export default function FaqPage() {
         </h1>
 
         <div className="mt-12 divide-y divide-ink border-t border-ink">
-          {FAQ_GROUPS.map((group) => (
+          {faqGroups.map((group) => (
             <div
               key={group.heading}
               className="grid grid-cols-1 gap-6 py-10 lg:grid-cols-12"

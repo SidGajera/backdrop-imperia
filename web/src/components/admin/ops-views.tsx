@@ -710,6 +710,8 @@ const SETTING_LABELS: Record<string, string> = {
   payment_whatsapp_enabled: "WhatsApp confirmation enquiry enabled (true / false)",
   payment_methods_label: "Payment methods summary text (blank = hidden)",
   payment_gateway_label: "Payment gateway label in checkout (e.g. Razorpay)",
+  social_links_json: "Social links JSON (array of label and url pairs)",
+  price_filter_buckets_json: "Shop price filter buckets JSON (optional override)",
 };
 
 const POLICY_FIELD_GROUPS = [

@@ -30,6 +30,8 @@ The script prints your Base32 TOTP secret, `otpauth://` URI, and **10 one-time r
 | Media delete (`media:delete`) | Yes | Yes | No | Yes |
 | Collections read (`collections:read`) | Yes | Yes | Yes | Yes |
 | Collections create/edit (`collections:write`) | Yes | Yes | No | Yes |
+| Content (CMS) read (`cms:read`) | Yes | Yes | Yes | Yes |
+| Content (CMS) create/edit/delete/restore (`cms:write`) | Yes | Yes | No | Yes |
 | Orders read / CSV export (`orders:read`, `orders:export`) | Yes | Yes | Yes | No |
 | Orders status/notes/resend invoice (`orders:write`) | Yes | Yes | Yes | No |
 | Orders manual refund log (`orders:refund`) | Yes | Yes | No | No |
@@ -50,6 +52,7 @@ The script prints your Base32 TOTP secret, `otpauth://` URI, and **10 one-time r
 - `/admin/products`, `/admin/products/new`, `/admin/products/[id]`: Keyset-paginated catalog with search, filters, bulk status, lookup-table occasion/style, rupee-to-paise pricing, SKU, stock, SEO fields, auto 301 redirect on slug change
 - `/admin/media`: Drag-and-drop multi-file uploader with progress, EXIF GPS stripping, ClamAV hook, content-type/size/checksum validation, required alt text, primary toggle, sharded `/media` storage, delete from disk + DB together
 - `/admin/collections`: CRUD for collection names, slugs, intro copy, SEO metadata, sort order
+- `/admin/content`: Unified Step 30 CMS manager for Menus (header & footer), Homepage sections (order & show/hide), Banners & popups, FAQs (soft delete & restore), Guides, Pages (with version history & restore), Trust stats (with verification date), Message templates, and Feature flags (COD, bulk discount, popup, accounts, reviews)
 - `/admin/orders`, `/admin/orders/[id]`: Filters, keyset pagination, CSV export, allowed state machine transitions only (`pending_payment/whatsapp_enquiry -> paid -> printing -> shipped -> delivered`, `cancelled` where permitted), internal notes, resend invoice, manual refund log, print packing slip and invoice PDF
 - `/admin/enquiries`: Studio set, custom size, and contact leads (`new`, `quoted`, `won`, `lost`), notes, assignee, prefilled WhatsApp click-to-chat link
 - `/admin/reviews`: Moderation queue for verified purchase reviews

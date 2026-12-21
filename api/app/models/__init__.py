@@ -25,6 +25,20 @@ from app.models.customer import (
     Shortlist,
     ShortlistItem,
 )
+from app.models.cms import (
+    CmsBanner,
+    CmsFaq,
+    CmsFeatureFlag,
+    CmsGuide,
+    CmsHomepageSection,
+    CmsMenu,
+    CmsMenuItem,
+    CmsMessageTemplate,
+    CmsPage,
+    CmsPageVersion,
+    CmsTestimonial,
+    CmsTrustStat,
+)
 from app.models.enquiry import ContactMessage, CustomEnquiry, Redirect, StudioSetEnquiry
 from app.models.growth import NewsletterConsentLog, NewsletterSubscriber
 from app.models.order import Coupon, Order, OrderItem, OrderNote, OrderRefund, Payment, Review
@@ -40,6 +54,18 @@ __all__ = [
     "BackInStockRequest",
     "Cart",
     "CartItem",
+    "CmsBanner",
+    "CmsFaq",
+    "CmsFeatureFlag",
+    "CmsGuide",
+    "CmsHomepageSection",
+    "CmsMenu",
+    "CmsMenuItem",
+    "CmsMessageTemplate",
+    "CmsPage",
+    "CmsPageVersion",
+    "CmsTestimonial",
+    "CmsTrustStat",
     "Collection",
     "ContactMessage",
     "Coupon",
