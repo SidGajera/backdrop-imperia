@@ -256,17 +256,25 @@ def run_consolidate(
                     if LEGACY_DERIV_RE.match(name_low):
                         legacy_paths.append(f)
 
-            # Tally original + existing kept files
+            # Tally original + existing kept files + legacy derivatives
             orig_sz = orig_path.stat().st_size
-            before_files += 1 + len(legacy_paths)
-            before_bytes += orig_sz + sum(p.stat().st_size for p in legacy_paths)
+            existing_main = main_path.stat().st_size if main_path.is_file() else 0
+            existing_thumb = thumb_path.stat().st_size if thumb_path.is_file() else 0
+            existing_kept_count = int(main_path.is_file()) + int(thumb_path.is_file())
+            before_files += 1 + existing_kept_count + len(legacy_paths)
+            before_bytes += (
+                orig_sz
+                + existing_main
+                + existing_thumb
+                + sum(p.stat().st_size for p in legacy_paths)
+            )
             obsolete_files += len(legacy_paths)
             obsolete_bytes += sum(p.stat().st_size for p in legacy_paths)
 
             if not force and main_path.is_file() and thumb_path.is_file() and not legacy_paths:
                 skipped += 1
                 kept_files += 3
-                kept_bytes += orig_sz + main_path.stat().st_size + thumb_path.stat().st_size
+                kept_bytes += orig_sz + existing_main + existing_thumb
                 continue
 
             if not apply:

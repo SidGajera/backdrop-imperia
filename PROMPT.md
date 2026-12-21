@@ -11,13 +11,13 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Frontend: latest stable Next.js (App Router, TypeScript strict) in /web, latest stable Tailwind CSS.
 - Backend: latest stable Python with FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2 in /api.
 - Database: MySQL 8.4 LTS or newer, InnoDB, utf8mb4. Tests run against real MySQL, not SQLite.
-- Media (images, videos) is separate from code. Real files live on the server (or S3 compatible storage later) outside the code tree. MySQL stores only RELATIVE storage keys, never full URLs and never file bytes.
-- Storage adapter with two drivers chosen by env var: "local" (folder outside the code tree, default ./media inside the project) and "s3" (any S3 compatible store).
+- Media (images, videos, documents) is separate from code. All media lives in the single /media folder at the project root (git ignored, details in 1.15), served separately from the app. MySQL stores only RELATIVE storage keys, never full URLs and never file bytes.
+- Storage adapter with two drivers chosen by env var: "local" (the single /media folder, MEDIA_ROOT default ./media relative to the project root) and "s3" (any S3 compatible store).
 
 ## 1.2 Design
 - Match design/screens/*.png EXACTLY (layout, spacing, type, color, copy structure). Tokens are in design/tokens.md.
 - Logo files are in web/public/brand. Header uses logo-horizontal.png, dark footer uses logo-horizontal-light.png, favicons and OG image are there too.
-- Real product photos only. Never use AI-drawn or SVG-drawn art as a photo. SVG is for icons only (lucide-react). Show a neutral grey block when a photo is missing.
+- Real product photos only. Never use AI-drawn or SVG-drawn art as a photo. SVG is for icons only (crafted icon system in 1.20, lucide-react only for small UI controls). A missing photo is never shown to customers: the product is hidden until it has a photo (see 1.16). A neutral block is allowed only in admin and development.
 
 ## 1.3 Content and ethics
 - No fake urgency, fake reviews, fake ratings, fake stock counts or fake timers. Reviews and ratings come only from verified purchases in the database.
@@ -36,7 +36,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ## 1.5 Media rules
 - media_assets stores a relative storage_key such as products/2026-12/bn-7c--cute-teddy-kids-boho-backdrop--2026-12-20/original/cute-teddy-kids-boho-backdrop-01-original.jpg. A single helper builds URLs: media_url(key) = MEDIA_BASE_URL + "/" + key, in the API and in the web image loader. Changing MEDIA_BASE_URL (local, live domain, CDN) updates every image without touching the database.
 - Never store Shopify CDN URLs. Import by downloading files to your own storage, because Shopify links die when the Shopify plan ends.
-- EVERY stored file has its own database row with its own relative storage_key: originals, each image variant (every width and format), blur placeholders, video files, video posters, and generated documents such as invoice PDFs. No file may exist on disk without a row, and no row without a file.
+- EVERY stored file has its own database row with its own relative storage_key: originals, the main and thumb image files (1.23), preview JPEGs, video files, video posters, and generated documents such as invoice PDFs. No file may exist on disk without a row, and no row without a file.
 - storage_key rules: lowercase, only a-z 0-9 - _ . and /, no spaces, no "..", no leading slash, max 255 chars, validated on write. Keys never contain a domain, protocol or port.
 - Row fields per file: id, public_id (ULID), storage_key (unique), kind, mime, bytes, width, height, checksum_sha256, status, created_at.
 - scripts/verify_media reconciles database against disk: reports rows with missing files, files with no row, checksum mismatches. Run it in CI on staging and after every import or deploy. Document in docs/MEDIA.md.
@@ -47,7 +47,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ## 1.6 Database standards (built for growth)
 - BIGINT UNSIGNED auto increment primary keys plus a public_id ULID (unique) for anything shown in URLs or APIs. Never expose auto increment ids.
 - Money as integer paise. Status as small ENUM or lookup table. Occasion and style as lookup tables with foreign keys, not free text.
-- Every foreign key declared and indexed. Composite indexes for real query patterns, for example products (status, collection_id, created_at), orders (customer_id, created_at), orders (status, created_at), order_items (order_id), media_variants (asset_id). Unique indexes on slug, sku, public_id, media checksum.
+- Every foreign key declared and indexed. Composite indexes for real query patterns, for example products (status, collection_id, created_at), orders (customer_id, created_at), orders (status, created_at), order_items (order_id), product_media (product_id, sort_order), media_assets (product_id, kind). Unique indexes on slug, sku, public_id, media checksum.
 - Never SELECT *. No N+1 queries. Keyset pagination for large lists (orders, audit log, admin tables). Offset pagination only for shop pages with a depth cap.
 - Denormalized counters for hot reads (review_count, rating_average, order_count) updated by background task.
 - Append only high volume tables (audit_log, analytics_events, notifications) with created_at index, retention or archive job, and a plan for monthly partitions.
@@ -115,17 +115,17 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - The API client distinguishes 404 (show not found), 4xx (show the problem), and 5xx or network failure (show a "temporarily unavailable, try again" page with retry, and log it). Pages must render safely when optional data is missing (no variants, no media, no description).
 - Every user action shows feedback: buttons show a spinner and are disabled while working, navigation shows a top progress bar, images show a blur or skeleton placeholder, forms show success and error states.
 
-## 1.15 Media folder inside the project (separate, sharded, searchable)
-- Media lives in one top-level folder `/media` at the project root, a sibling of `/web` and `/api`. It is never inside `/web/public`, `/web/src` or `/api/app`, so code builds, deploys and git never touch it. `MEDIA_ROOT` env var points to it (default `../media`), so it can move to another disk or a bucket later without code changes.
+## 1.15 Media folder inside the project (one folder, readable names, searchable)
+- Media lives in one top-level folder `/media` at the project root, a sibling of `/web` and `/api`. It is never inside `/web/public`, `/web/src` or `/api/app`, so code builds, deploys and git never touch it. `MEDIA_ROOT` env var points to it (default `./media` relative to the project root), so it can move to another disk or a bucket later without code changes.
 - Git ignores everything under `/media` except `.gitkeep` files and `README.md`. Media is backed up separately (rsync or a scheduled copy), not through git.
 - Layout (readable names, max depth 4, max 1,000 entries per folder). Every folder name is `<code>--<name>--<yyyy-mm-dd>`, so a person can identify it at a glance:
   - Products: `media/products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/`, for example `media/products/2026-12/bn-7c--cute-teddy-kids-boho-backdrop--2026-12-20/`. `<product_code>` is the SKU or code printed on the product (BN-7C, MT-67), lowercased; if a product has no code, use the last 8 characters of its public_id. The date is the day the product folder was created and never changes. The slug part is capped at 60 characters.
-  - Inside a product folder: `original/` (untouched source files) and `derived/` (generated sizes and formats). Nothing else.
+  - Inside a product folder: `original/` (the untouched source file, never served) and `derived/` (the delivered files from 1.23: main WebP, thumb WebP and, for the primary photo only, the preview JPEGs from 1.22). Nothing else.
   - If a month folder passes 1,000 product folders, the next ones go to `<yyyy-mm>-02`, `<yyyy-mm>-03` and so on, so no folder is ever heavy to open.
   - Collections: `media/collections/<slug>--<yyyy-mm-dd>/`. Guides: `media/guides/<slug>--<yyyy-mm-dd>/`. Site (hero, banners, brand): `media/site/<yyyy-mm>/`. Videos: `media/videos/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/`. Documents (size charts, invoices): `media/documents/<yyyy-mm>/<name>--<id>--<yyyy-mm-dd>.pdf`, where id is the order number for invoices.
   - `media/import/` for staging bulk imports and `media/tmp/` for work in progress, cleaned by a scheduled job.
   - There is exactly ONE media folder in the project, `/media`. No other media, storage, uploads or images folders anywhere (not in /web/public, /api, or the project root). Backups copy this one folder manually.
-- File names are lowercase, hyphenated and readable: `<slug>-<seq>-<width>w.<ext>` (for example `cute-teddy-kids-boho-backdrop-01-1280w.avif`). The unique `storage_key` in MySQL is the full relative path. Renaming a product or its slug never forces a folder move: the folder name is a label, the database row is the truth.
+- File names are lowercase, hyphenated and readable: `<slug>-<seq>-original.<ext>`, `<slug>-<seq>-main.webp`, `<slug>-<seq>-thumb.webp`, and for previews `<slug>-og.jpg` and `<slug>-feed.jpg` (for example `cute-teddy-kids-boho-backdrop-01-main.webp`). The unique `storage_key` in MySQL is the full relative path. Renaming a product or its slug never forces a folder move: the folder name is a label, the database row is the truth.
 - The database is the only search index. Never scan the disk to find a file. `media_assets` has indexes on `storage_key` (unique), `product_id`, `kind`, `status`, `created_at`. `scripts/media_find` queries MySQL by product slug, SKU, kind, or filename fragment and prints the path and public URL.
 - Moving or renaming a file is done only by `scripts/media_move`, which updates the database row and disk in one transaction and keeps a redirect or alias row for the old key.
 - Serving: nginx serves `/media/` directly from `MEDIA_ROOT` with long immutable cache headers, `X-Content-Type-Options: nosniff`, no directory listing, no path traversal, and only allowed extensions. Uploads are validated by content type and size, then renamed by the server; the client never chooses the path.
@@ -153,19 +153,19 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ## 1.18 Responsive and device standards
 - Mobile first. Breakpoints in tokens: 320, 360, 390, 430 (phones), 600, 768, 834 (tablets), 1024, 1280, 1440, 1920, 2560 (laptops, desktops, large screens). Layout must be correct at every width from 320 to 2560 px, not only at the breakpoints.
 - Test matrix (Playwright projects): iPhone SE (375x667), iPhone 14 (390x844), Pixel 7 (412x915), Galaxy Fold folded (280x653), iPad portrait (768x1024), iPad landscape (1024x768), laptop (1366x768), desktop (1920x1080), ultrawide (2560x1080). Browsers: Chromium, WebKit (Safari), Firefox. Both orientations on phones and tablets.
-- Rules: no horizontal scroll at any width, no text smaller than 16 px for body, tap targets 44 px minimum with spacing, no hover only actions (touch alternatives for everything), sticky bars must not cover content or inputs (use safe area insets and dvh units, not 100vh), images use srcset and sizes with fixed aspect ratios, fluid type with clamp, containers centered with equal padding, grids that reflow (never fixed pixel widths), tables turn into cards or scroll inside their own container.
+- Rules: no horizontal scroll at any width, no text smaller than 16 px for body, tap targets 44 px minimum with spacing, no hover only actions (touch alternatives for everything), sticky bars must not cover content or inputs (use safe area insets and dvh units, not 100vh), images use fixed aspect ratios with width and height set, the thumb for cards and the main for galleries (1.23), no srcset or extra widths, fluid type with clamp, containers centered with equal padding, grids that reflow (never fixed pixel widths), tables turn into cards or scroll inside their own container.
 - Inputs: correct input types and inputmode (tel, email, numeric for PIN), autocomplete attributes, no zoom on focus in iOS (16 px inputs), keyboard does not hide the submit button.
 - Navigation: mobile menu is a full height drawer with focus trap, search reachable in one tap, bag always visible, no desktop mega menu on touch.
 - Also support: browser zoom to 200 percent, text size increase, dark mode not required, reduced motion, landscape phones, slow 4G (Lighthouse mobile), notched phones (safe areas), print styles for invoices.
 - Visual regression: Playwright screenshots of key pages for every project in the matrix, stored as baselines, and a failing test when layout shifts by more than a small threshold.
 
-## 1.19 Image quality, formats, assets and errors
+## 1.19 Quality gate, assets and errors
 - Resolution is the top priority. Originals are never modified, never deleted, never re-encoded and never served to the public. Delivered copies never upscale. Delivered files follow 1.23 (one main WebP, one thumb WebP).
 - Format: WebP only for delivered images (single format, see 1.23). Quality target WebP quality 88 to 92, method 6, sRGB profile embedded, EXIF GPS and private metadata stripped, orientation correct.
 - Automatic quality gate: for the main WebP compute SSIM (and PSNR) against the original resized to the same width. If SSIM is below 0.985, re-encode at higher quality until it passes, and record the final quality and SSIM in the database row. A file that cannot pass is flagged for review.
-- Social and link previews: og:image, twitter:image, Google Merchant and Meta catalog feeds, sitemap images, JSON-LD images and emails always use a JPEG (or PNG for logos) at 1200x630 (og) or 1200x1200 (feeds), built by the pipeline, absolute https URL from media_url(), under 5 MB, with alt text. Never AVIF or WebP in these places. Test with the Facebook Sharing Debugger, WhatsApp, LinkedIn Post Inspector and the Rich Results Test. Previews must work for every language and every page, with localized titles later.
-- next/image uses the custom loader and serves the pipeline files only (no Next.js re-optimization of media). Always set width, height, sizes, alt, blur placeholder, lazy loading (priority only for the LCP image), decoding async, and a fixed aspect ratio so nothing shifts.
-- Asset management: fonts self hosted as woff2 with font-display swap and preload for the two used weights; icons as an SVG sprite or lucide imports; favicons and manifest icons generated from the logo; every static asset has a hashed filename and immutable cache headers; one asset manifest (docs/ASSETS.md) lists every non media asset, its source, license and size. Budget: no image above 300 KB for a card, 600 KB for a gallery image at 1280 px, hero image under 250 KB at 1920 px.
+- Link previews, feeds and emails follow 1.22 and 1.23 (JPEG previews on primary photos only, no product photos in emails). Test with the Facebook Sharing Debugger, WhatsApp, LinkedIn Post Inspector and the Rich Results Test.
+- Images are rendered by one shared Image component (1.23) that builds every URL with media_url(). The Next.js image optimizer is not used for media. Always set width, height, alt, blur placeholder, lazy loading (priority only for the LCP image), decoding async, and a fixed aspect ratio so nothing shifts.
+- Asset management: fonts self hosted as woff2 with font-display swap and preload for the two used weights; icons as an SVG sprite (1.20) or lucide imports; favicons and manifest icons generated from the logo; every static asset has a hashed filename and immutable cache headers; one asset manifest (docs/ASSETS.md) lists every non media asset, its source, license and size. Budgets (CI warns, owner reviews): thumb WebP under 60 KB, main WebP under 900 KB, hero main under 400 KB.
 - Error standard, API: every error returns RFC 9457 problem details JSON (type, title, status, detail, code, request_id), with stable machine readable codes, correct status codes (400, 401, 403, 404, 409, 410, 422, 429, 500, 503), no stack traces or SQL in responses, a request id in every response header and log line, and a central exception handler. Validation errors list each field with a plain message.
 - Error standard, web: one error mapping layer from API errors to user messages, error boundaries per route, not found pages, friendly offline and retry states, a request id shown on 500 pages so support can find the log, errors sent to Sentry with release tag and no personal data.
 - Error standard, media pipeline: every job is idempotent and resumable. Write to a temp file, verify, then atomic rename. Failures go to a media_jobs table (status, attempts, error code, message, last_attempt) with retries and backoff, then to a quarantine state visible in admin. Corrupt, truncated, wrong MIME, too large or too small files are rejected with a clear code. A failed derivative never leaves a half written file or a database row pointing to nothing. Missing media at serve time returns 404 with a short cache, the page shows a neutral placeholder only in admin and a hidden product on the storefront (1.16).
@@ -181,7 +181,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ## 1.21 Media database performance (keeps queries fast as media grows)
 - `storage_key` is VARCHAR(255) with an ASCII binary collation (ascii_bin) and a unique index, so the index is small and comparisons are fast. Keys are validated to a-z, 0-9, hyphen, underscore, dot and slash only. Slug parts are capped at 60 characters so keys stay under about 180 characters.
 - Lookups never use LIKE or scan: media is fetched by `product_id` (indexed foreign key) or exact `storage_key`. `product_media` has a composite index (product_id, sort_order). Products keep a denormalized `primary_media_id` so list pages (shop, related, search) get their card image without joining the whole media table.
-- Shop and listing queries select only the columns they need and only the primary image variants for the card sizes. Product pages fetch the full gallery with one query. No N+1, no per image queries.
+- Shop and listing queries select only the columns they need and only the primary image thumb (through primary_media_id). Product pages fetch the full gallery with one query. No N+1, no per image queries.
 - The app never lists or scans folders at runtime. Nginx serves files straight from MEDIA_ROOT. Only scripts/verify_media and scripts/media_reorganize walk the disk.
 - scripts/explain_queries includes the media queries (primary image by product list, gallery by product, asset by key) and fails on full scans or over 50 ms on a seeded database of 50,000 products and 500,000 media rows.
 - Folder health: scripts/verify_media fails when any folder has more than 1,000 entries, when a name does not match the naming pattern, when a second media folder exists in the project, or when a file and its database row disagree.
@@ -189,7 +189,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ## 1.22 Link previews for every URL and the WhatsApp number
 - Every indexable and shareable URL has a preview image and complete social tags: og:title, og:description, og:url, og:type, og:site_name, og:locale (en_IN), og:image (absolute https URL from media_url()), og:image:width 1200, og:image:height 630, og:image:type image/jpeg, og:image:alt, twitter:card summary_large_image, twitter:image, twitter:image:alt. Noindex and filtered or paginated URLs reuse the preview of their canonical page.
 - Preview source by page type: product (primary photo, cropped on the subject, name and price strip, logo), collection (best seller photo or collection cover with title), guide (cover or first photo with title), home, shop, studios, custom size, about, contact, FAQ, policies, cart, checkout, 404 and admin (a branded card with logo, page title and tagline, in the brand tokens). Each has its own file, no page may fall back to a missing image.
-- Format and size: JPEG, exactly 1200x630, sRGB, progressive, under 300 KB, text inside the safe area (centered 1000x500), readable at thumbnail size. Generated by the media pipeline as rows with storage_keys (never at request time, never from AVIF or WebP). Regenerated automatically when a product photo, name, price or collection changes, and by an admin "Regenerate previews" action.
+- Format and size: JPEG, exactly 1200x630, sRGB, progressive, under 300 KB, text inside the safe area (centered 1000x500), readable at thumbnail size. Generated by the media pipeline from the original photo (never from the delivered WebP, to avoid a second lossy pass) as rows with storage_keys, never at request time. Regenerated automatically when a product photo, name, price or collection changes, and by an admin "Regenerate previews" action. The 1200x1200 feed JPEG follows the same rules.
 - WhatsApp: the business WhatsApp number is 9818535326 (country code 91, wa.me/919818535326). It lives only in web/src/lib/site-config.ts (display format +91 98185 35326, digits-only 919818535326) and in the API settings table seeded from the same value, editable in admin. Every WhatsApp link (header button, floating button, product enquiry, cart help, footer, contact page, studio enquiry, JSON-LD telephone, order notifications) is built by one helper whatsappLink(message) using wa.me with an encoded prefilled message including the product name, size and page URL. No other file contains the number.
 - Share buttons on product and guide pages: WhatsApp share (wa.me text with the page URL), copy link. The shared link must show the page preview.
 - Test: crawl every URL in sitemap.xml plus the static routes and assert each has all tags above, the image returns 200, content type image/jpeg, 1200x630, under 300 KB, and a unique image for each product and collection page.
@@ -198,7 +198,7 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Every photo has exactly these files, nothing more: (1) `original/` the untouched source, archived and never served; (2) `main` WebP at the original's native width, capped at 2560 px, never upscaled, quality gate from 1.19; (3) `thumb` WebP at 480 px wide for cards, lists, admin tables and fast preview. A tiny blur placeholder is stored as a base64 text column in MySQL, not as a file.
 - No AVIF, no JPEG and no extra width variants of the same photo are created for delivery. Different sizes are allowed only as the single thumb and the single main. The pipeline refuses to write a second format of the same photo (a test enforces this).
 - Pages use <img> with the thumb for listings and cards, the main for the product gallery and zoom. No <picture> with multiple formats. Always set width, height, alt, lazy loading (priority only for the LCP image).
-- Link preview and feed exceptions (only the primary photo of each live product, collection and guide, plus branded cards for pages): JPEG 1200x630 for og and twitter and JPEG 1200x1200 for Google Merchant and Meta feeds, each under 300 KB, as their own rows. These are cropped different images, not copies, and they are the only JPEG files. Everything else on the site is WebP.
+- Link preview and feed exceptions are defined in 1.22: only the primary photo of each live product, collection and guide gets a JPEG preview (1200x630) and a feed JPEG (1200x1200), plus branded page cards. They are cropped, different images under 300 KB, not copies of the main file, and the only JPEGs on the site. Everything else is WebP.
 - Emails do not embed product photos (Outlook cannot show WebP). Invoices and order emails show text and a link.
 - Videos keep one MP4 (H.264) and one WebP poster. Logos and icons stay SVG or PNG as designed.
 - scripts/verify_media checks that every photo has exactly original, main and thumb, that no duplicate format exists, and reports the disk saved. Folder naming and database rules stay as in 1.15 and 1.21.
@@ -207,6 +207,19 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 ---
 
 # PART 2: STEP PROMPTS (paste one at a time)
+
+## Recommended run order (read this first)
+Steps 1 to 14 are the base build. After that, run in this order so no step builds something a later step removes:
+1. Step 15 (diagnose and fix: product page error, logo, loaders).
+2. Step 22 (readable media folders, one /media folder, fast media queries).
+3. Step 24 (single format images, quality gate, pipeline jobs).
+4. Step 17 (fill every image slot, remove blank space, import photos).
+5. Step 23 (link previews for every URL, WhatsApp number).
+6. Step 18 (conversion pass and pagination), then Step 19 (responsive), then Step 21 (icons), then Step 20 (assets and errors).
+7. Audit fixes, then Final review.
+Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
+Which rule wins: image formats and sizes (1.23, Step 24), folder names and layout (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20).
+
 
 ## Start of every new agent session
 ```
@@ -225,7 +238,7 @@ STEP 2. In /api, latest stable Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic 
 
 ## Step 3: Media pipeline
 ```
-STEP 3. Storage adapter in /api with "local" and "s3" drivers (env var). /media/processing: Python tool that reads media/originals and writes AVIF and WebP at 320, 640, 960, 1280, 1920, a blur placeholder, and for video an H.264 MP4 (CRF 23, preset veryfast) plus poster. Strip EXIF GPS, validate MIME by content, enforce size limits. Keys: images/{yyyy}/{mm}/{public_id}/{variant}.{ext}. Register assets in MySQL as RELATIVE keys only. Signed upload endpoints. next/image loader using the media base URL helper. Document in docs/MEDIA.md. Done when one dropped photo appears in all sizes on a test page.
+STEP 3. Storage adapter in /api with "local" and "s3" drivers (env var). Media pipeline (Python tool in /api or /media tooling, not inside the /media data folder) that reads each original and writes exactly one main WebP (native width, capped at 2560, never upscaled), one thumb WebP (480 px wide), a blur placeholder stored as a base64 column in MySQL, and for video an H.264 MP4 (CRF 23, preset veryfast) plus a WebP poster. Layout and names follow 1.15 and 1.23. Strip EXIF GPS, validate MIME by content, enforce size limits. Register assets in MySQL as RELATIVE keys only. Signed upload endpoints. Image component using the media base URL helper. Document in docs/MEDIA.md. Done when one dropped photo appears as main and thumb on a test page. (Later steps refine this: 22 layout and database, 24 formats and quality gate.)
 ```
 
 ## Step 4: Catalog API and seed
@@ -320,7 +333,7 @@ STEP 14. TASK: MEDIA PATHS IN MYSQL, SERVER-SERVED IMAGES, DEDICATED URL FILES, 
 Read PROMPT.md sections 1.4, 1.5, 1.8, 1.11, 1.12, 1.13 first and follow them strictly.
 
 1. STORE EVERY FILE'S END URL IN MYSQL
-- Every stored file (originals, each image variant at every width and format, blur placeholders, videos, video posters, invoice PDFs) has its own row with its own relative storage_key (the end of the path), e.g. images/2026/12/<public_id>/960.webp.
+- Every stored file (originals, main and thumb images, preview JPEGs, videos, video posters, invoice PDFs) has its own row with its own relative storage_key (the end of the path), for example products/2026-12/bn-7c--cute-teddy-kids-boho-backdrop--2026-12-20/derived/cute-teddy-kids-boho-backdrop-01-main.webp.
 - Never store a domain, protocol or port in the database. Never store Shopify or any external URL.
 - storage_key rules, validated on write: lowercase, only a-z 0-9 - _ . and /, no spaces, no "..", no leading slash, max 255 chars, unique.
 - Fields: id, public_id (ULID), storage_key (unique), kind, mime, bytes, width, height, checksum_sha256, status, created_at. Products link to media through product_media (product_id, asset_id, sort_order, is_primary).
@@ -328,7 +341,7 @@ Read PROMPT.md sections 1.4, 1.5, 1.8, 1.11, 1.12, 1.13 first and follow them st
 
 2. LOAD FILES FROM THE SERVER WITH A SPECIFIC URL
 - Files live in MEDIA_ROOT (outside the code tree) and are served by the media server (Nginx in production, a simple static server in development) at MEDIA_BASE_URL, with long immutable cache headers, correct content types, no directory listing, and no path traversal.
-- Every <img>, <picture>, <video>, OG image, sitemap image, JSON-LD image, product feed and email image uses media_url(storage_key). Use next/image with a custom loader that calls it. Always set width, height, alt, sizes, lazy loading (priority only for the hero), and the blur placeholder.
+- Every <img>, <video>, OG image, sitemap image, JSON-LD image and product feed image uses media_url(storage_key) through the shared Image component. Always set width, height, alt, lazy loading (priority only for the hero), and the blur placeholder.
 - Missing file: show a neutral placeholder and log the error, never a broken image.
 
 3. ALL URLS FROM DEDICATED FILES
@@ -378,19 +391,9 @@ D. VERIFY AND REPORT
 Run: scripts/verify_media, hardcoded URL check, API tests on real MySQL 8.4, web lint, typecheck, build, the crawl test, axe and Lighthouse. Deliver a table of every route and its status before and after, the root cause of each reported bug, screenshots of the product page, home page header and a loading state, and exact command output. Add docs/TROUBLESHOOTING.md (symptom, cause, fix). Update README.md and the PROMPT.md change log in the same commit. Then wait.
 ```
 
-## Step 16: Media folder structure and search tooling
+## Step 16: Superseded (do not run)
 ```
-STEP 16: MEDIA FOLDER STRUCTURE. Read PROMPT.md sections 1.4, 1.5 and 1.15 first.
-Goal: all media lives inside the project in one separate top-level /media folder, organised so that finding, moving and backing up files stays fast even with 50,000 files.
-
-1. Create /media with the layout from 1.15 (products/<shard>/<product_public_id>/original and derived, collections, guides, site, videos, documents, import, tmp), plus media/README.md explaining it, and .gitkeep files. Add the git ignore rules. Add MEDIA_ROOT to the per-environment env files and to api/app/core/config.py only (single source of config).
-2. Update the importer and the media pipeline so every new file is written to the sharded path, with the slug-seq-width naming. Write only the relative storage_key to MySQL. Add an Alembic migration only if columns or indexes are missing (storage_key unique, product_id, kind, status, created_at).
-3. Write a one-time, resumable, dry-run-first script scripts/media_reorganize that moves the existing files (including media/originals/shopify-import and any flat folders) into the new layout, updates every storage_key in MySQL in a transaction per batch, logs a before/after report, and can roll back. Never delete originals.
-4. Write scripts/media_find (search by product slug, SKU, kind, filename fragment, status) and scripts/media_move (safe rename or move with DB update). Both use MySQL, never a disk scan.
-5. Extend scripts/verify_media with the folder health checks from 1.15 (max 1,000 files per folder, no orphans, no missing files, nothing outside the layout).
-6. Serve /media from nginx using infra/nginx config: immutable cache, nosniff, no autoindex, only allowed extensions. In dev, the media server serves the same MEDIA_ROOT.
-7. Tests: unit tests for the path builder (sharding, slug sanitising, traversal attempts), an integration test that imports 3 sample products and checks files, rows and public URLs, and a test that proves no folder exceeds the limit with 5,000 generated assets.
-8. Update README.md (media section and folder tree), docs/ARCHITECTURE.md, media/README.md and the PROMPT.md change log in the same commit. Report the final tree, the command output of verify_media, and the result of media_find for 3 real products. Then wait.
+Step 16 (hash sharded media folders) is replaced by Step 22 (readable folder names code--name--date, one /media folder, fast media queries). If Step 16 was already built, run Step 22: it migrates the old layout and keeps old URLs working through aliases.
 ```
 
 ## Step 17: Fill every image slot and remove blank space
@@ -408,7 +411,7 @@ B. PRODUCT PHOTOS (owner's own photos only)
 2. Products without a live image are excluded from shop, related rows, search, feeds and sitemap, and flagged in admin. Related and "Often shot with" rows only pick products that have images and always return a full row (fill from the same collection, then popular), or hide the row.
 
 C. NON PRODUCT IMAGES (free commercial photos)
-1. Add scripts/fetch_site_images: downloads a reviewed list of free commercial-use photos (Unsplash, Pexels or Pixabay) for hero, About, Studios, guides, collection banners and empty states into media/site/ through the media pipeline (all variants, blur placeholder), registers storage_key rows, and writes a media_credits row (author, source URL, license, date). The owner approves the list first. Never hotlink. Never use these for products.
+1. Add scripts/fetch_site_images: downloads a reviewed list of free commercial-use photos (Unsplash, Pexels or Pixabay) for hero, About, Studios, guides, collection banners and empty states into media/site/ through the media pipeline (main and thumb WebP per 1.23, blur placeholder), registers storage_key rows, and writes a media_credits row (author, source URL, license, date). The owner approves the list first. Never hotlink. Never use these for products.
 2. Add alt text for every one. Show credits on a /credits page if the license asks for attribution.
 
 D. LAYOUT FIXES
@@ -456,7 +459,7 @@ A. SET UP THE MATRIX
 2. Crawl every route (storefront, checkout, policies, admin) on every project and produce a table of failures before any fix.
 
 B. FIX
-1. Fix every failure, mobile first. Use fluid type (clamp), flexible grids, aspect ratio boxes, safe area insets, dvh units, srcset and sizes on every image, and touch friendly alternatives to hover.
+1. Fix every failure, mobile first. Use fluid type (clamp), flexible grids, aspect ratio boxes, safe area insets, dvh units, fixed aspect ratio images with width and height set (thumb for cards, main for galleries, per 1.23), and touch friendly alternatives to hover.
 2. Check these components on all sizes: header and mobile drawer, search, shop filters (bottom sheet on phones, sidebar on desktop), pagination, product gallery (swipe and zoom on touch, arrows on desktop), size selector, sticky add to bag, cart, checkout form and payment step, footer, forms, consent banner, floating WhatsApp button (must not cover the cart button, banner or fields), admin tables and forms (usable on a tablet, readable on a phone).
 3. Inputs: correct types, inputmode and autocomplete, 16 px fields, the keyboard never hides the submit button.
 4. Test 200 percent browser zoom, larger text size, landscape phones, slow 4G throttling, reduced motion.
@@ -469,38 +472,24 @@ D. VERIFY AND REPORT
 - Deliver: the before and after failure table, a grid of screenshots (one per device) for home, shop, product and checkout, and the exact command output. Update README.md, docs/RESPONSIVE.md (matrix, rules, how to add a device) and the PROMPT.md change log in the same commit. Then wait.
 ```
 
-## Step 20: Image pipeline quality, preview safe images, assets and error handling (formats superseded by Step 24: WebP only)
+## Step 20: Assets and error handling
 ```
-STEP 20: IMAGE QUALITY, FORMATS, ASSETS AND ERRORS. Read PROMPT.md sections 1.5, 1.14, 1.15, 1.16 and 1.19 first. Resolution is the highest priority. Originals are never modified or deleted.
+STEP 20: ASSETS AND ERROR HANDLING. Read PROMPT.md sections 1.14 and 1.19 first. Image formats, sizes and quality are owned by Step 24 and link previews by Step 23, so do not touch them here.
 
-A. AUDIT (report before coding)
-1. List current derived widths, formats and quality settings, the largest source dimensions, and the total media size. Compare a sample of 20 originals to their current outputs at the same width and report SSIM, PSNR and file sizes. Find every place images are served or referenced (cards, gallery, zoom, OG tags, feeds, sitemap, JSON-LD, emails, admin) and which format each uses.
-2. Check og:image and twitter:image on home, shop, product, collection, guides and policies: format, size, absolute URL, status code.
+A. AUDIT (report first)
+1. List every non media asset (fonts, icons, favicons, manifest icons, CSS, JS) with size, cache headers and source. List how errors are returned today by the API and shown on the web, with examples for 400, 401, 403, 404, 409, 422, 429, 500 and 503.
 
-B. PIPELINE
-1. Rebuild the derivative generator per 1.19: native width cap 3840, widths list, no upscaling, AVIF, WebP and JPEG (mozjpeg) variants, sRGB, EXIF GPS stripped, blur placeholder, and an SSIM quality gate that raises quality until the score passes (record quality and SSIM per variant in MySQL). Skip AVIF when it is not smaller at equal SSIM.
-2. Generate preview images: JPEG 1200x630 for og and twitter, 1200x1200 JPEG for Merchant and Meta feeds, with the logo-safe crop (smart crop on the subject, no distortion). Store them as their own rows and storage_keys.
-3. Make jobs idempotent and resumable, write to temp then atomic rename, retries with backoff, media_jobs table, quarantine state, clear error codes. Re-run on existing media in batches on a copy first (dry run, report, then apply).
-4. Never touch originals. verify_media also checks SSIM metadata presence and that every product has all required variants.
+B. ASSETS
+1. Self host fonts as woff2 with preload and font-display swap, generate favicons and manifest icons from the logo, hashed filenames with immutable cache headers, and write docs/ASSETS.md (every non media asset, source, license, size). Enforce the budgets in 1.19 in CI as warnings the owner reviews.
 
-C. FRONTEND
-1. A single Picture component: <picture> with AVIF, WebP, JPEG sources, srcset and sizes, width and height, alt, blur placeholder, lazy loading except the LCP image, decoding async. Zoomable gallery loads the 2560 or native size on demand. Fix any place that bypasses it.
-2. Replace every og:image, twitter:image, feed, sitemap image, JSON-LD image and email image with the JPEG preview rows via media_url(). Add a test that fetches each and checks content type, dimensions and size.
-
-D. ASSETS
-1. Self host fonts as woff2 with preload and font-display swap, generate favicons and manifest icons, hashed filenames with immutable cache headers, and write docs/ASSETS.md (every non media asset, source, license, size, budget). Enforce the size budgets in 1.19 in CI.
-
-E. ERRORS
+C. ERRORS
 1. API: RFC 9457 problem details everywhere, stable error codes, request id header and logs, central handler, no internals leaked, field level validation messages.
 2. Web: central error mapping to user messages, route boundaries, not found, offline and retry states, request id on 500 pages, Sentry without personal data.
-3. Media: 404 handling with short cache, quarantine view in admin, alerts on failure rate.
-4. Tests: unit tests for the quality gate, no upscaling, AVIF skip rule, EXIF stripping, atomic write after a forced crash, corrupt file rejection; API error format tests; a Playwright test that every page's preview tags point to a valid JPEG.
+3. Media serving: 404 handling with short cache, quarantine view in admin, alerts on failure rate (the pipeline jobs themselves are built in Step 24).
+4. Tests: API error format tests, web error mapping tests, a Playwright test that a failing API shows the friendly retry page and never a stack trace.
 
-F. VERIFY AND REPORT
-- Run the SSIM comparison again on the same 20 samples (before and after), plus a visual side by side at 100 percent zoom for 5 photos (original vs AVIF vs WebP vs JPEG). Report total size before and after.
-- Validate previews with the Facebook Sharing Debugger, LinkedIn Post Inspector, WhatsApp, and the Rich Results Test (screenshots or exact output). Test in Chrome, Safari, Firefox and Edge, on a phone.
-- Run lint, typecheck, tests on real MySQL, build, site crawl, verify_media, Lighthouse and axe.
-- Update README.md, docs/MEDIA.md, docs/ASSETS.md and the PROMPT.md change log in the same commit. Then wait.
+D. VERIFY AND REPORT
+- Run lint, typecheck, tests on real MySQL, build, site crawl. Deliver the audit table, sample error responses before and after, screenshots of the 404 and 500 pages, and exact command output. Update README.md, docs/ASSETS.md and the PROMPT.md change log in the same commit. Then wait.
 ```
 
 ## Step 21: Crafted icon system
@@ -529,7 +518,7 @@ D. VERIFY
 
 ## Step 22: Readable media folder names and media query performance
 ```
-STEP 22: READABLE MEDIA FOLDERS AND FAST MEDIA QUERIES. This replaces the hash shard layout from Step 16. Read PROMPT.md sections 1.5, 1.6, 1.15 and 1.21 first.
+STEP 22: READABLE MEDIA FOLDERS AND FAST MEDIA QUERIES. Replaces any older media layout (including the hash shard layout from Step 16 if it was built). Read PROMPT.md sections 1.5, 1.6, 1.15 and 1.21 first.
 Goal: folders are named with code, name and date so they are easy to identify, there is only one media folder inside the project, no folder is heavy to open, and media queries stay fast as data grows.
 
 A. AUDIT (report first)
@@ -537,7 +526,7 @@ A. AUDIT (report first)
 2. Report the media tables, column types, charsets, indexes, and run EXPLAIN on the media queries (primary image by product list, gallery by product, asset by storage_key).
 
 B. NEW LAYOUT
-1. Change the path builder in api/app/core/media_paths.py to the 1.15 layout: products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/{original,derived}, collections, guides, site, videos, documents as written. Slug capped at 60, strict sanitising, collision handling, overflow folders at 1,000 entries (-02, -03). The date is fixed when the folder is first created and stored on the product so it never changes.
+1. Change the path builder in api/app/core/media_paths.py to the 1.15 layout and file names: products/<yyyy-mm>/<product_code>--<slug>--<yyyy-mm-dd>/{original,derived}, collections, guides, site, videos, documents as written, with the file names from 1.15. Slug capped at 60, strict sanitising, collision handling, overflow folders at 1,000 entries (-02, -03). The date is fixed when the folder is first created and stored on the product so it never changes.
 2. Update the importer, the upload endpoint, the pipeline, the admin media library and verify_media to use it. Add the naming pattern and the one media folder checks to verify_media.
 3. Update scripts/media_reorganize to move the existing files from the hash shard layout (and any other old paths) to the new layout, in batches with a transaction per batch, dry run first, a before and after report, rollback support, and originals never deleted. Keep the old storage_key in a media_key_aliases table so cached or shared old URLs still resolve (nginx or API redirect, 301).
 4. Remove every other media folder from the project (for example web/public media copies, media-storage, uploads). One folder only: /media. Update MEDIA_ROOT default, .env files, .gitignore, nginx and dev server config accordingly. Do not delete anything without listing it first and moving it into media/import/ or a clearly named backup folder outside the project root that I will review.
@@ -564,7 +553,7 @@ A. AUDIT (report first)
 
 B. PREVIEW IMAGES
 1. Build the preview generator in the media pipeline (Python, Pillow or similar, smart crop on the subject, brand tokens, Cormorant Garamond and Hanken Grotesk fonts, the logo) producing JPEG 1200x630 under 300 KB for each page type in 1.22. Store each as a media row with its own storage_key in the 1.15 layout (readable folder names). Static pages get fixed branded cards in media/site/.
-2. Generate previews for all existing products, collections and guides in batches (dry run first, resumable). Regenerate automatically when photo, name, price or collection changes, and add an admin action "Regenerate previews". Previews never come from AVIF or WebP.
+2. Generate previews for all existing products, collections and guides in batches (dry run first, resumable), from the original photos. Regenerate automatically when photo, name, price or collection changes, and add an admin action "Regenerate previews". Previews are JPEG only and never come from the delivered WebP.
 3. Add a central buildMetadata helper used by every page so no page can miss tags. Canonical, filtered and paginated URLs reuse the canonical page preview. Noindex pages still carry a valid preview.
 4. Test: crawl every URL in sitemap.xml and the static routes, assert all tags in 1.22, image status 200, content type image/jpeg, 1200x630, under 300 KB, and a unique image per product and collection.
 
@@ -579,29 +568,28 @@ D. VERIFY
 - Deliver: the audit table, the list of tags per page type, sample preview images (5 products, 2 collections, home, about), the grep proof for the number, and exact command output. Update README.md, docs/SEO.md, docs/MEDIA.md and the PROMPT.md change log in the same commit. Then wait.
 ```
 
-## Step 24: One image, one format (WebP main and thumb) without breaking previews
+## Step 24: Image pipeline, one format (WebP main and thumb), quality gate
 ```
-STEP 24: SINGLE FORMAT IMAGES. Read PROMPT.md sections 1.15, 1.19, 1.21, 1.22 and 1.23 first. This supersedes the multi format and multi width rules in Step 20.
-Goal: no duplicate copies of the same image. Per photo only: original (archive), one main WebP, one thumb WebP. Link previews and feeds keep their own small JPEG crops so nothing breaks.
+STEP 24: IMAGE PIPELINE AND SINGLE FORMAT. Read PROMPT.md sections 1.5, 1.15, 1.19, 1.21 and 1.23 first. This step owns image formats, sizes, quality and the pipeline jobs. Resolution is the highest priority. Originals are never modified or deleted.
+Goal: no duplicate copies of the same image. Per photo only: original (archive), one main WebP, one thumb WebP. JPEG previews and feed images are created by Step 23 and are the only allowed JPEGs.
 
 A. AUDIT (report first)
-1. Count files per photo today by format and width, total media size, and how much each format uses. Show 5 examples of the full file list for one photo.
+1. Count files per photo today by format and width, total media size, and how much each format uses. Show 5 examples of the full file list for one photo. Compare a sample of 20 originals to their current outputs at the same width and report SSIM, PSNR and file sizes.
 2. List every place that expects AVIF, JPEG or other widths (Picture component, srcset, next/image loader, OG tags, feeds, sitemap images, JSON-LD, admin, emails, verify_media, tests, nginx).
 
 B. PIPELINE
-1. Change the generator: main WebP at native width capped at 2560, never upscaled, quality 88 to 92 method 6, SSIM gate 0.985 (record quality and SSIM per row); thumb WebP 480 px wide; blur placeholder stored as a base64 column in MySQL. Remove AVIF, JPEG and the extra widths from delivery. The pipeline must refuse to create a second format of the same photo.
-2. Previews and feeds: for the primary photo of each live product, collection and guide create exactly two JPEGs under 300 KB (1200x630 og and 1200x1200 feed) as their own rows, plus branded page cards. Nothing else is JPEG.
-3. Migration: a script scripts/media_consolidate (dry run first, batches, resumable, rollback) that, for each photo, keeps the original, keeps or builds the main and thumb WebP, repoints database rows, and moves every other derivative (AVIF, JPEG, extra widths) into media/tmp/consolidate-trash for my review. Do not delete anything. Report disk saved and files per photo before and after. Keep media_key_aliases so old URLs resolve.
-4. Update verify_media: every photo has exactly original, main and thumb; no duplicate formats; previews exist only for primary photos; report the space saved.
+1. Generator: main WebP at native width capped at 2560, never upscaled, quality 88 to 92 method 6, sRGB, EXIF GPS stripped, orientation correct; thumb WebP 480 px wide; blur placeholder stored as a base64 column in MySQL. SSIM quality gate 0.985 against the original resized to the same width: raise quality until it passes and record quality and SSIM per row; flag files that cannot pass. The pipeline must refuse to create a second format of the same photo.
+2. Reliability: jobs are idempotent and resumable, write to a temp file then atomic rename, retry with backoff, record state in a media_jobs table (status, attempts, error code, message), and move corrupt, truncated, wrong MIME, too large or too small files to a quarantine state visible in admin. A failed job never leaves a half written file or a row pointing to nothing.
+3. Migration: a script scripts/media_consolidate (dry run first, batches, resumable, rollback, run on a copy first) that, for each photo, keeps the original, keeps or builds the main and thumb WebP, repoints database rows, and moves every other derivative (AVIF, JPEG, extra widths) into media/tmp/consolidate-trash for my review. Do not delete anything. Preview JPEGs from Step 23 are left alone. Report disk saved and files per photo before and after. Keep media_key_aliases so old URLs resolve.
+4. verify_media: every photo has exactly original, main and thumb; no duplicate formats; JPEG exists only as previews or feeds of primary photos; report the space saved.
 
 C. FRONTEND
-1. Replace the Picture component with a simple Image component: <img> with width, height, alt, lazy loading, blur placeholder. Cards, lists and admin tables use the thumb. Product gallery and zoom use the main. Remove all <picture>, AVIF and JPEG source logic and the extra srcset widths.
-2. OG, twitter, feeds, sitemap images and JSON-LD use only the preview JPEG rows. Emails contain no product photos.
-3. Check every page type for visuals: shop, collection, product, related rows, cart, checkout, home, guides, admin. No blur or soft images, no layout shift.
+1. Replace the Picture component with one simple Image component: <img> with width, height, alt, lazy loading, blur placeholder. Cards, lists and admin tables use the thumb. Product gallery and zoom use the main. Remove all <picture>, AVIF and JPEG source logic and extra srcset widths. Fix every place that bypasses it.
+2. Check every page type for visuals: shop, collection, product, related rows, cart, checkout, home, guides, admin. No blur or soft images, no layout shift.
 
 D. TESTS AND VERIFY
-- Tests: only WebP delivered per photo, no second format, no upscaling, SSIM gate, thumb width 480, preview JPEG size and dimensions, blur placeholder column, alias redirects, a Playwright crawl that every image loads (naturalWidth above 0) on desktop and mobile.
-- Validate link previews with the Facebook Sharing Debugger and LinkedIn Post Inspector once the site is on a public HTTPS URL, and confirm the Google Merchant and Meta catalog feeds accept the JPEG feed images. Test in Chrome, Safari (iPhone), Firefox and Edge.
+- Tests: only WebP delivered per photo, no second format, no upscaling, quality gate, thumb width 480, blur placeholder column, EXIF stripping, atomic write after a forced crash, corrupt file rejection, alias redirects, a Playwright crawl that every image loads (naturalWidth above 0) on desktop and mobile.
+- Test in Chrome, Safari (iPhone), Firefox and Edge.
 - Run lint, typecheck, tests on real MySQL, build, site crawl, verify_media.
 - Deliver: the audit table, the consolidate dry run report (files per photo before and after, total GB saved), side by side screenshots at 100 percent zoom of 5 photos (original vs main WebP), and exact command output. Update README.md, docs/MEDIA.md and the PROMPT.md change log in the same commit. Then wait.
 ```
@@ -624,19 +612,20 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
-- 2026-12-21: Implemented Step 24 Single-Format WebP Images (`0007_single_format_webp`, `media/processing/image_quality.py` SSIM >= 0.985 gate, `scripts/media_consolidate.py` consolidated 607 photos 12.00 -> 3.00 files/photo, moved 476.34 MB obsolete derivatives to `media/tmp/consolidate-trash`, single-hop `media_key_aliases`, 623 `1200x1200` JPEG feed images for Merchant/Meta feeds, plain `<img>` thumb/main `MediaImage`, `verify_media` 3,080/3,080 + `verify_previews` 41/41 & 10/10 feed passed, `pytest` 22/22 passed).
+- 2026-12-20: Second consolidation pass: removed leftover conflicts (media_variants index example, grey placeholder rule in 1.2 versus 1.16, srcset in 1.18 and Step 19 versus the single image rule in 1.23, lucide-only icon rule versus 1.20) and marked superseded change log entries.
+- 2026-12-20: Consolidated the prompt to remove conflicts and duplicates. Single owners: formats and sizes (1.23, Step 24), folders (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20). Step 16 marked superseded, Step 20 narrowed, Steps 3, 14 and 17 corrected, run order added. Older entries below are history only, the rules above are authoritative.
 - 2026-12-20: Added 1.23 and Step 24: one delivered format (WebP), per photo only original, main and thumb; JPEG only for link previews and feeds on primary photos; AVIF, JPEG and extra widths removed. Replaces the format and width rules in 1.5, 1.19 and Step 20.
 - 2026-12-20: Added 1.22 (preview image and full social tags for every URL, WhatsApp number 9818535326 in one place with a link helper) and Step 23.
 - 2026-12-20: Replaced the hash shard media layout (1.15) with readable folders named code--name--date under month folders, exactly one /media folder, added 1.21 media database performance (ascii_bin keys, primary_media_id, explain checks) and Step 22. Step 16 layout is superseded.
 - 2026-12-20: Added 1.20 crafted SVG icon system and Step 21 (duotone brand icons for categories, trust and steps, license record, never replacing product photos).
-- 2026-12-20: Added 1.19 (image quality gate, AVIF/WebP/JPEG, JPEG only for previews and feeds, asset and error standards) and Step 20. Corrected 1.5 widths in practice: sizes now follow 1.19.
+- 2026-12-20: Added 1.19 (image quality gate, asset and error standards) and Step 20. (Superseded in part: formats are WebP only, see 1.23 and Step 24.) Corrected 1.5 widths in practice: sizes now follow 1.19.
 - 2026-12-20: Added 1.18 responsive and device standards and Step 19 (device and browser matrix, automatic layout checks, visual regression).
 - 2026-12-20: Added 1.17 conversion standards and Step 18 (windowed pagination, 24 per page, data backed badges only, full audit, funnel analytics, A/B helper). Reason: shop showed 101 page buttons.
 - 2026-12-20: Added 1.16 (no blank space, no empty image slots, products without photos hidden, free stock only for non product areas with license records, centered layout) and Step 17.
 - 2026-12-20: Implemented Step 8 Admin Panel (`0005_admin_v2`, 4-role RBAC matrix, TOTP QR + 10 hashed recovery codes, refresh rotation with family reuse detection, double-submit CSRF, sanitized before/after audit log, 14 responsive admin screens, sharded multipart uploader, `scripts/create_owner`, `api/tests/test_admin_v2.py`, `web/tests/e2e/admin-v2.spec.ts`, `docs/ADMIN.md`).
 - 2026-12-20: Expanded Step 8 (admin panel): roles and permission matrix, recovery codes, refresh reuse detection, media library using the 1.15 layout, full screen list, tests, docs/ADMIN.md.
-- 2026-12-20: Implemented Step 16: top-level sharded `/media` layout (`MEDIA_ROOT=./media`), `api/app/core/media_paths.py` using `sha256(public_id.lower())[:2]` (256 buckets, avoiding ULID `01` collision), migration `0004_media_assets_indexes`, `scripts/media_reorganize`, `scripts/media_find`, `scripts/media_move`, extended `scripts/verify_media` folder health checks, updated Nginx configs, and `api/tests/test_media_structure.py`.
-- 2026-12-20: Added 1.15 (media folder inside the project, separate, sharded, DB is the search index) and Step 16 (media structure, reorganize, find and move scripts).
+- 2026-12-20: Implemented Step 16: top-level sharded `/media` layout (`MEDIA_ROOT=./media`), `api/app/core/media_paths.py` using `sha256(public_id.lower())[:2]` (256 buckets, avoiding ULID `01` collision), migration `0004_media_assets_indexes`, `scripts/media_reorganize`, `scripts/media_find`, `scripts/media_move`, extended `scripts/verify_media` folder health checks, updated Nginx configs, and `api/tests/test_media_structure.py`. (Superseded by Step 22.)
+- 2026-12-20: Added 1.15 (media folder inside the project, separate, sharded, DB is the search index) and Step 16 (media structure, reorganize, find and move scripts). (Superseded by Step 22.)
 - 2026-12-20: Added 1.14 runtime verification rule (nothing is done until the site crawl passes, loaders and error boundaries required) and Step 15 (diagnose and fix whole site). Reported bugs: product click server error, broken logo, empty hero, no loaders.
 - 2026-12-20: Every stored file gets a database row with a relative storage_key; two dedicated URL files (api urls.py, web urls.ts) are the only place URLs are built; added scripts/verify_media reconciliation.
 - 2026-12-20: Added sections 1.11 (user friendly UX standards, security versus usability rules), 1.12 (website standards, India e-commerce compliance, observability), 1.13 (documentation rule), and the final review prompt.

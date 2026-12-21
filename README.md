@@ -38,8 +38,9 @@ backdrop-imperia/
 
 ## How media works
 - Files are stored inside the project in the separate top-level `media/` folder (`MEDIA_ROOT=./media`, sibling of `web/` and `api/`), gitignored, and served at `MEDIA_BASE_URL` (Nginx `/media/` in prod, API route in dev).
-- Every file (original, each resized version, blur placeholder, video, poster, PDF) has its own database row in `stored_files`. MySQL stores a relative `storage_key` only, for example `products/a3/01ma.../derived/jungle-safari-01-960w.webp`.
-- Sharding uses the first 2 hex chars of `sha256(product_public_id.lower())` (256 buckets `00`-`ff`), so no folder ever exceeds 1,000 entries even at 50,000+ products.
+- Every file (original, main image, thumb image, preview JPEG, video, poster, PDF) has its own database row. MySQL stores a relative `storage_key` only, for example `products/2026-12/bn-7c--cute-teddy-kids-boho-backdrop--2026-12-20/derived/cute-teddy-kids-boho-backdrop-01-main.webp`.
+- Folders are named `<code>--<name>--<date>` and grouped by month, with at most 1,000 entries per folder (overflow goes to `-02`, `-03`), so folders stay quick to open. See Media folder layout below.
+- Each photo has exactly three files: the untouched original (never served), one main WebP (native width, up to 2560 px) and one thumb WebP (480 px). No AVIF or extra copies. JPEG exists only as small link preview and feed images for primary photos, so WhatsApp, Facebook and Google show previews correctly.
 - Full URL = `MEDIA_BASE_URL` + `/` + `storage_key`, built only in `api/app/core/urls.py` and `web/src/lib/urls.ts`. Changing `MEDIA_BASE_URL` updates every image with no database change.
 - Never store Shopify image URLs. Import downloads the files to your own storage.
 - Keep a second backup copy of the originals (never deleted by `scripts/media_reorganize`).
@@ -59,11 +60,11 @@ backdrop-imperia/
 ## Import your existing Shopify products and photos
 1. Make sure MySQL is running and migrations are applied.
 2. Run `python media/processing/import_shopify.py`. It is resumable and safe to rerun.
-3. Originals go to `MEDIA_ROOT`, variants are generated, products are created.
+3. Originals go to `MEDIA_ROOT`, the main and thumb WebP are generated, products are created.
 4. Back up the originals to a second location.
 
 ## Build order
-Follow `PROMPT.md` Part 2, steps 1 to 14, one at a time. After each step: tests pass, compare to the design PNG, commit.
+Follow `PROMPT.md` Part 2: steps 1 to 14 first, then the recommended run order at the top of Part 2 (Step 16 is superseded by Step 22), one step at a time. After each step: tests pass, compare to the design PNG, commit.
 
 ## Before launch checklist (short)
 - Real photos and real product data loaded through admin
@@ -112,17 +113,17 @@ No fake urgency or reviews. Real photos only. SVG for icons only. No secrets in 
 - Full permission matrix, screens, and recovery guide: `docs/ADMIN.md`.
 
 ## Change log
-- 2026-12-21: Implemented Step 24 Single-Format WebP Images (`0007_single_format_webp`, pure-Pillow SSIM >= 0.985 gate in `media/processing/image_quality.py`, `scripts/media_consolidate.py` consolidated 607 photos from 12.00 to 3.00 files per photo and moved 6,677 obsolete files / 476.34 MB to `media/tmp/consolidate-trash`, collapsed 6,677 `media_key_aliases` to single-hop 301s, generated 623 `1200x1200` JPEG feed crops for Google Merchant & Meta catalog feeds, replaced `next/image` with single-format `<img>` thumb/main `MediaImage`, `verify_media` `3,080/3,080` passed, `verify_previews` `41/41` + `10/10` feed images passed).
+- 2026-12-20: Prompt consolidated, conflicts removed. Media rules now have single owners (folders 1.15 and Step 22, formats 1.23 and Step 24, previews 1.22 and Step 23). Run order added to PROMPT.md.
 - 2026-12-20: Single image format policy (1.23, Step 24): WebP main and thumb only, JPEG previews for primary photos, no duplicate copies.
 - 2026-12-20: Link previews for every URL (1.22, Step 23) and the store WhatsApp number in site-config only.
 - 2026-12-20: Media folders now use readable names (code--name--date) grouped by month, one /media folder only, media query performance rules (Step 22).
 - 2026-12-20: Crafted icon system (1.20, Step 21): duotone SVG icons, license record, sprite build.
-- 2026-12-20: Image quality rules (1.19) and Step 20: originals untouched, SSIM quality gate, AVIF then WebP then JPEG, JPEG for link previews and feeds, error standards.
+- 2026-12-20: Image quality rules (1.19) and Step 20: originals untouched, SSIM quality gate, AVIF then WebP then JPEG, JPEG for link previews and feeds, error standards. (Superseded: formats are now WebP only, see 1.23 and Step 24.)
 - 2026-12-20: Responsive standards (1.18) and Step 19: device matrix, automatic layout checks, visual regression.
 - 2026-12-20: Conversion standards (1.17) and Step 18: windowed pagination, 24 per page, funnel analytics, no hardcoded badges.
 - 2026-12-20: Added no blank space rules (1.16) and Step 17: products without photos are hidden, free stock only for site areas with license records.
 - 2026-12-20: Implemented Step 8 Admin Panel (4-role RBAC, Argon2id + mandatory TOTP 2FA + 10 recovery codes, session reuse detection, CSRF double-submit token, sanitized before/after audit log, 14 admin screens, multipart sharded media uploader, real MySQL & Playwright tests, `docs/ADMIN.md`).
-- 2026-12-20: Media folder rules (sharded layout, media_find, media_move, folder health checks).
+- 2026-12-20: Media folder rules (sharded layout, media_find, media_move, folder health checks). (Superseded: folders are now readable code--name--date, see 1.15 and Step 22.)
 - 2026-12-20: Added runtime verification rule and Step 15 (diagnose and fix whole site, site crawl test, loaders, error pages).
 - 2026-12-20: Every file stored as a relative path row, dedicated URL files, verify_media check.
 - 2026-12-20: Added UX, website standards and documentation rules (PROMPT.md 1.11 to 1.13), final review prompt.
