@@ -320,124 +320,62 @@ export default async function HomePage() {
 
   return (
     <div className="pb-20 lg:pb-0">
-      {/* 1. Hero */}
+      {/* 1. Hero (whole-block slider per PROMPT.md 1.31) */}
       <section className="py-10 lg:py-14">
-        <Container className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-          <div className="lg:col-span-6">
-            <div className="flex items-center gap-3">
-              <span className="hidden h-px w-8 bg-gold-text lg:block" aria-hidden="true" />
-              <Eyebrow>Photography backdrops, printed to order</Eyebrow>
-            </div>
-
-            <h1 className="mt-5 font-display text-[46px] font-medium leading-[0.95] tracking-[-0.025em] text-ink sm:text-[66px] lg:text-[82px]">
-              Where every first photo{" "}
-              <em className="font-normal italic text-gold-text">begins.</em>
-            </h1>
-
-            <p className="mt-6 max-w-[440px] font-body text-[16px] leading-[1.65] text-muted sm:text-[17px]">
-              {siteConfig.brand.shortDescription} Hang it, shoot it, wash it,
-              shoot again.
-            </p>
-
-            <div className="mt-8 hidden flex-wrap gap-3 lg:flex">
-              <Link
-                href="/shop"
-                className={buttonClasses({ variant: "primary", size: "md" })}
-              >
-                Shop backdrops from {startingPrice}
-              </Link>
-              <Link
-                href="/custom"
-                className={buttonClasses({ variant: "outline", size: "md" })}
-              >
-                Send us your wall size
-              </Link>
-            </div>
-
-            <div className="mt-10 hidden items-center gap-10 lg:flex">
-              <div>
-                <p className="font-display text-[30px] font-medium leading-none text-ink">
-                  {yearsValue} years
-                </p>
-                <p className="mt-1 font-body text-[13px] text-muted">
-                  printing backdrops
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-[30px] font-medium leading-none text-ink">
-                  {deliveriesValue}
-                </p>
-                <p className="mt-1 font-body text-[13px] text-muted">
-                  deliveries made
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6">
-            <HeroSlider
-              slides={
-                heroSliderData && heroSliderData.slides.length > 0
-                  ? heroSliderData.slides
-                  : heroProduct && heroMedia
-                    ? [
-                        {
-                          id: `fallback-${heroProduct.slug}`,
-                          product_id: heroProduct.id,
-                          product_slug: heroProduct.slug,
-                          product_name: heroProduct.name,
-                          title: heroProduct.name,
-                          short_line: heroProduct.short_description,
-                          occasion_label: heroProduct.name,
-                          price_source: "product",
-                          price_paise: heroProduct.starting_price_paise,
-                          cta_set: "full",
-                          canonical_url: siteUrl(ROUTES.product(heroProduct.slug)),
-                          whatsapp_url: buildWhatsAppUrl(
-                            `Hello Backdrop Imperia, I would like to ask about ${heroProduct.name}.\n${siteUrl(ROUTES.product(heroProduct.slug))}`,
-                          ),
-                          media: {
-                            id: heroMedia.id,
-                            object_key: heroMedia.main_storage_key ?? heroMedia.object_key,
-                            thumb_key: heroMedia.thumb_storage_key ?? heroMedia.object_key,
-                            alt_text: heroMedia.alt_text,
-                            blur_data_url: heroMedia.blur_data_url ?? null,
-                            width: heroMedia.width ?? 960,
-                            height: heroMedia.height ?? 1200,
-                          },
-                          variants: [],
+        <Container>
+          <HeroSlider
+            slides={
+              heroSliderData && heroSliderData.slides.length > 0
+                ? heroSliderData.slides
+                : heroProduct && heroMedia
+                  ? [
+                      {
+                        id: `fallback-${heroProduct.slug}`,
+                        product_id: heroProduct.id,
+                        product_slug: heroProduct.slug,
+                        product_name: heroProduct.name,
+                        title: heroProduct.name,
+                        short_line: heroProduct.short_description,
+                        occasion_label: heroProduct.name,
+                        eyebrow: "Photography backdrops, printed to order",
+                        headline: "Where every first photo begins.",
+                        accent_word: "begins.",
+                        description: `${siteConfig.brand.shortDescription} Hang it, shoot it, wash it, shoot again.`,
+                        primary_label: `Shop backdrops from ${startingPrice}`,
+                        primary_link: ROUTES.shop,
+                        secondary_label: "Send us your wall size",
+                        secondary_link: ROUTES.custom,
+                        show_quick_add: false,
+                        show_whatsapp: true,
+                        image_caption: heroProduct.name,
+                        price_source: "product",
+                        price_paise: heroProduct.starting_price_paise,
+                        cta_set: "full",
+                        canonical_url: siteUrl(ROUTES.product(heroProduct.slug)),
+                        whatsapp_url: buildWhatsAppUrl(
+                          `Hello Backdrop Imperia, I would like to ask about ${heroProduct.name}.\n${siteUrl(ROUTES.product(heroProduct.slug))}`,
+                        ),
+                        media: {
+                          id: heroMedia.id,
+                          object_key: heroMedia.main_storage_key ?? heroMedia.object_key,
+                          thumb_key: heroMedia.thumb_storage_key ?? heroMedia.object_key,
+                          alt_text: heroMedia.alt_text,
+                          blur_data_url: heroMedia.blur_data_url ?? null,
+                          width: heroMedia.width ?? 960,
+                          height: heroMedia.height ?? 1200,
                         },
-                      ]
-                    : []
-              }
-              enabled={heroSliderData ? heroSliderData.enabled : false}
-              autoAdvance={heroSliderData ? heroSliderData.auto_advance : false}
-              intervalMs={heroSliderData ? heroSliderData.interval_ms : 6000}
-              startingPriceLabel={startingPrice}
-            />
-
-            {/* Mobile stat tiles */}
-            <div className="mt-4 grid grid-cols-2 gap-3 lg:hidden">
-              <div className="rounded-[2px] bg-linen px-4 py-4">
-                <Icon name="fifteen-years" size={28} className="mb-2 text-ink" />
-                <p className="font-display text-[26px] font-medium leading-none text-ink">
-                  {yearsValue} years
-                </p>
-                <p className="mt-1 font-body text-[12.5px] text-muted">
-                  in the business
-                </p>
-              </div>
-              <div className="rounded-[2px] bg-linen px-4 py-4">
-                <Icon name="delivery" size={28} className="mb-2 text-ink" />
-                <p className="font-display text-[26px] font-medium leading-none text-ink">
-                  {deliveriesValue}
-                </p>
-                <p className="mt-1 font-body text-[12.5px] text-muted">
-                  deliveries made
-                </p>
-              </div>
-            </div>
-          </div>
+                        variants: [],
+                      },
+                    ]
+                  : []
+            }
+            enabled={heroSliderData ? heroSliderData.enabled : false}
+            autoAdvance={heroSliderData ? heroSliderData.auto_advance : false}
+            intervalMs={heroSliderData ? heroSliderData.interval_ms : 6000}
+            startingPriceLabel={startingPrice}
+            yearsValue={yearsValue}
+            deliveriesValue={deliveriesValue}
+          />
         </Container>
       </section>
 

@@ -3,13 +3,17 @@
 import {
   ArrowDown,
   ArrowUp,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
   GripVertical,
+  MessageCircle,
+  Monitor,
   Pencil,
   Plus,
   RotateCcw,
+  Smartphone,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +23,7 @@ import {
   useAdmin,
   useUnsavedChangesWarning,
 } from "@/components/admin/admin-shell";
+import { renderHeadlineWithAccent } from "@/lib/headline";
 import { MediaImage } from "@/components/ui/media-image";
 import { AdminApiError, adminFetch, can } from "@/lib/admin-client";
 import { formatInrFromPaise } from "@/lib/api-client";
@@ -40,6 +45,17 @@ type AdminHeroSlide = {
   title: string | null;
   short_line: string | null;
   occasion_label: string | null;
+  eyebrow: string | null;
+  headline: string | null;
+  accent_word: string | null;
+  description: string | null;
+  primary_label: string | null;
+  primary_link: string | null;
+  secondary_label: string | null;
+  secondary_link: string | null;
+  show_quick_add: boolean;
+  show_whatsapp: boolean;
+  image_caption: string | null;
   price_source: string;
   live_price_paise: number | null;
   in_stock_count: number;
@@ -72,8 +88,17 @@ type FormState = {
   id: number | null;
   product_id: string;
   occasion_label: string;
-  title: string;
-  short_line: string;
+  eyebrow: string;
+  headline: string;
+  accent_word: string;
+  description: string;
+  primary_label: string;
+  primary_link: string;
+  secondary_label: string;
+  secondary_link: string;
+  image_caption: string;
+  show_quick_add: boolean;
+  show_whatsapp: boolean;
   cta_set: "full" | "view_whatsapp" | "view_only";
   starts_at: string;
   ends_at: string;
@@ -86,8 +111,17 @@ const EMPTY_FORM: FormState = {
   id: null,
   product_id: "",
   occasion_label: "",
-  title: "",
-  short_line: "",
+  eyebrow: "",
+  headline: "",
+  accent_word: "",
+  description: "",
+  primary_label: "",
+  primary_link: "",
+  secondary_label: "",
+  secondary_link: "",
+  image_caption: "",
+  show_quick_add: true,
+  show_whatsapp: true,
   cta_set: "full",
   starts_at: "",
   ends_at: "",
@@ -102,6 +136,26 @@ function toDateTimeLocal(iso: string | null): string {
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function isSafeLink(url: string): boolean {
+  const clean = url.trim();
+  if (!clean) return true;
+  if (clean.startsWith("/") || clean.startsWith("#") || clean.startsWith("?")) {
+    return !clean.startsWith("//");
+  }
+  try {
+    return new URL(clean).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function accentInHeadline(accent: string, headline: string): boolean {
+  const clean = accent.trim();
+  if (!clean) return true;
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\w])(${escaped})(?=$|[^\\w])`, "i").test(headline);
 }
 
 export function HeroSlidesView() {
@@ -120,6 +174,7 @@ export function HeroSlidesView() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [savingSlide, setSavingSlide] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -201,8 +256,17 @@ export function HeroSlidesView() {
       id: slide.id,
       product_id: slide.product_id ? String(slide.product_id) : "",
       occasion_label: slide.occasion_label ?? "",
-      title: slide.title ?? "",
-      short_line: slide.short_line ?? "",
+      eyebrow: slide.eyebrow ?? "",
+      headline: slide.headline ?? slide.title ?? "",
+      accent_word: slide.accent_word ?? "",
+      description: slide.description ?? slide.short_line ?? "",
+      primary_label: slide.primary_label ?? "",
+      primary_link: slide.primary_link ?? "",
+      secondary_label: slide.secondary_label ?? "",
+      secondary_link: slide.secondary_link ?? "",
+      image_caption: slide.image_caption ?? slide.title ?? "",
+      show_quick_add: slide.show_quick_add ?? true,
+      show_whatsapp: slide.show_whatsapp ?? true,
       cta_set: (slide.cta_set as FormState["cta_set"]) || "full",
       starts_at: toDateTimeLocal(slide.starts_at),
       ends_at: toDateTimeLocal(slide.ends_at),
@@ -219,15 +283,46 @@ export function HeroSlidesView() {
     e.preventDefault();
     setFormError(null);
     if (!form.product_id) {
-      setFormError("Please select a product for this slide.");
+      setFormError("Please select a product for live price and stock.");
       return;
     }
+    if (form.accent_word.trim() && !form.headline.trim()) {
+      setFormError("Enter a headline before setting an accent word.");
+      return;
+    }
+    if (
+      form.accent_word.trim() &&
+      !accentInHeadline(form.accent_word, form.headline)
+    ) {
+      setFormError("Accent word must appear as a word inside the headline.");
+      return;
+    }
+    if (!isSafeLink(form.primary_link)) {
+      setFormError("Primary link must start with / or https.");
+      return;
+    }
+    if (!isSafeLink(form.secondary_link)) {
+      setFormError("Secondary link must start with / or https.");
+      return;
+    }
+
     setSavingSlide(true);
     const payload = {
       product_id: Number(form.product_id),
       occasion_label: form.occasion_label.trim() || null,
-      title: form.title.trim() || null,
-      short_line: form.short_line.trim() || null,
+      title: form.headline.trim() || null,
+      short_line: form.description.trim().slice(0, 280) || null,
+      eyebrow: form.eyebrow.trim() || null,
+      headline: form.headline.trim() || null,
+      accent_word: form.accent_word.trim() || null,
+      description: form.description.trim() || null,
+      primary_label: form.primary_label.trim() || null,
+      primary_link: form.primary_link.trim() || null,
+      secondary_label: form.secondary_label.trim() || null,
+      secondary_link: form.secondary_link.trim() || null,
+      image_caption: form.image_caption.trim() || null,
+      show_quick_add: form.show_quick_add,
+      show_whatsapp: form.show_whatsapp,
       price_source: "product",
       cta_set: form.cta_set,
       starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
@@ -259,6 +354,21 @@ export function HeroSlidesView() {
       );
     } finally {
       setSavingSlide(false);
+    }
+  };
+
+  const handleDuplicate = async (slide: AdminHeroSlide) => {
+    try {
+      await adminFetch(API_ROUTES.adminHeroSlideDuplicate(slide.id), {
+        method: "POST",
+      });
+      toast("Slide duplicated as draft.");
+      await loadAll();
+    } catch (err) {
+      toast(
+        err instanceof AdminApiError ? err.message : "Could not duplicate slide.",
+        "error",
+      );
     }
   };
 
@@ -313,6 +423,17 @@ export function HeroSlidesView() {
           title: slide.title,
           short_line: slide.short_line,
           occasion_label: slide.occasion_label,
+          eyebrow: slide.eyebrow,
+          headline: slide.headline,
+          accent_word: slide.accent_word,
+          description: slide.description,
+          primary_label: slide.primary_label,
+          primary_link: slide.primary_link,
+          secondary_label: slide.secondary_label,
+          secondary_link: slide.secondary_link,
+          image_caption: slide.image_caption,
+          show_quick_add: slide.show_quick_add,
+          show_whatsapp: slide.show_whatsapp,
           price_source: slide.price_source,
           cta_set: slide.cta_set,
           starts_at: slide.starts_at,
@@ -364,14 +485,18 @@ export function HeroSlidesView() {
     }
   };
 
+  const selectedProduct = products.find((p) => String(p.id) === form.product_id);
+  const editingSlide = form.id !== null ? slides.find((s) => s.id === form.id) : undefined;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl text-ink">Hero slider</h1>
+          <h1 className="font-display text-3xl text-ink">Hero slider (v2)</h1>
           <p className="mt-1 text-sm text-muted">
-            Manage the featured hero slides, button sets, schedule, and auto-advance.
-            When empty, the storefront automatically shows featured in-stock products.
+            Manage whole-hero slides (eyebrow, headline with italic accent word, description,
+            buttons, caption, schedule, and auto-advance). Empty lists automatically use
+            featured in-stock products with the default hero copy on slide 1.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -410,7 +535,7 @@ export function HeroSlidesView() {
               }
               className="h-5 w-5 accent-ink"
             />
-            <span>Enable hero slider (off shows single card)</span>
+            <span>Enable hero slider (off shows single hero)</span>
           </label>
           <label className="flex min-h-[44px] items-center gap-3 text-sm text-ink">
             <input
@@ -485,8 +610,9 @@ export function HeroSlidesView() {
         <div className="rounded-[2px] border border-dashed border-rule bg-ivory p-8 text-center">
           <p className="font-display text-2xl text-ink">No custom slides yet</p>
           <p className="mt-2 text-sm text-muted">
-            The storefront is currently displaying up to 4 featured in-stock products automatically.
-            Add slides here to choose the exact order, chips, buttons, and schedule.
+            The storefront is currently displaying 4 featured in-stock products with the
+            default hero copy on slide 1. Add slides here to customize every headline,
+            accent word, button, image caption, and schedule.
           </p>
         </div>
       ) : (
@@ -505,10 +631,7 @@ export function HeroSlidesView() {
             >
               <div className="flex items-center gap-3">
                 {canWrite && !slide.deleted_at ? (
-                  <span
-                    aria-hidden="true"
-                    className="hidden cursor-grab text-muted sm:inline-flex"
-                  >
+                  <span aria-hidden="true" className="hidden cursor-grab text-muted sm:inline-flex">
                     <GripVertical className="h-5 w-5" />
                   </span>
                 ) : null}
@@ -526,7 +649,7 @@ export function HeroSlidesView() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-display text-xl text-ink">
-                      {slide.title || slide.product_name || "Unlinked slide"}
+                      {slide.headline || slide.title || slide.product_name || "Unlinked slide"}
                     </p>
                     <span className="rounded-full border border-rule bg-ivory px-2.5 py-0.5 text-xs text-ink">
                       {slide.occasion_label || "No chip label"}
@@ -534,9 +657,7 @@ export function HeroSlidesView() {
                     <span
                       className={cn(
                         "rounded-full px-2.5 py-0.5 text-xs font-medium",
-                        slide.is_eligible_live
-                          ? "bg-ink text-ivory"
-                          : "bg-linen text-gold-text",
+                        slide.is_eligible_live ? "bg-ink text-ivory" : "bg-linen text-gold-text",
                       )}
                     >
                       {slide.is_eligible_live ? "Live" : "Skipped"}
@@ -546,7 +667,9 @@ export function HeroSlidesView() {
                     {slide.live_price_paise !== null
                       ? `Live price: ${formatInrFromPaise(slide.live_price_paise)}`
                       : "No price"}{" "}
-                    | In-stock sizes: {slide.in_stock_count} | Buttons: {slide.cta_set}
+                    | Sizes: {slide.in_stock_count} | Quick add:{" "}
+                    {slide.show_quick_add ? "On" : "Off"} | WhatsApp:{" "}
+                    {slide.show_whatsapp ? "On" : "Off"}
                   </p>
                   {slide.issues.length > 0 ? (
                     <p className="mt-1 text-xs text-error">
@@ -576,6 +699,14 @@ export function HeroSlidesView() {
                       className="flex h-11 w-11 items-center justify-center rounded-[2px] border border-rule text-ink hover:bg-linen disabled:opacity-40"
                     >
                       <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Duplicate slide"
+                      onClick={() => void handleDuplicate(slide)}
+                      className="flex h-11 w-11 items-center justify-center rounded-[2px] border border-rule text-ink hover:bg-linen"
+                    >
+                      <Copy className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -623,7 +754,7 @@ export function HeroSlidesView() {
         </ul>
       )}
 
-      {/* Add / Edit Slide Dialog */}
+      {/* Add / Edit Dialog with Live Desktop/Mobile Preview */}
       {formOpen ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
@@ -633,20 +764,110 @@ export function HeroSlidesView() {
         >
           <form
             onSubmit={(e) => void handleSaveSlide(e)}
-            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[2px] border border-rule bg-ivory p-6 shadow-xl"
+            className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-[2px] border border-rule bg-ivory p-6 shadow-xl"
           >
-            <h2 id="hero-slide-form-title" className="font-display text-2xl text-ink">
-              {form.id !== null ? "Edit hero slide" : "Add hero slide"}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="hero-slide-form-title" className="font-display text-2xl text-ink">
+                {form.id !== null ? "Edit hero slide" : "Add hero slide"}
+              </h2>
+              <div className="flex items-center gap-1 rounded-[2px] border border-rule bg-white p-1">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode("desktop")}
+                  className={cn(
+                    "inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] px-3 text-xs font-medium",
+                    previewMode === "desktop" ? "bg-ink text-ivory" : "text-ink",
+                  )}
+                >
+                  <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Desktop</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode("mobile")}
+                  className={cn(
+                    "inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] px-3 text-xs font-medium",
+                    previewMode === "mobile" ? "bg-ink text-ivory" : "text-ink",
+                  )}
+                >
+                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Mobile</span>
+                </button>
+              </div>
+            </div>
+
             {formError ? (
               <p role="alert" className="mt-3 rounded-[2px] bg-error/10 p-3 text-sm text-error">
                 {formError}
               </p>
             ) : null}
 
-            <div className="mt-4 space-y-4">
-              <label className="block text-sm font-medium text-ink">
-                Linked product (price and stock are always read live)
+            {/* Live whole-hero preview */}
+            <div className="mt-4 rounded-[2px] border border-rule bg-linen/45 p-4">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                Live preview ({previewMode})
+              </p>
+              <div
+                className={cn(
+                  "mx-auto grid gap-4 rounded-[2px] border border-rule bg-ivory p-4",
+                  previewMode === "desktop" ? "grid-cols-12 items-center" : "max-w-[300px] grid-cols-1",
+                )}
+              >
+                <div className={previewMode === "desktop" ? "col-span-7" : "order-2"}>
+                  {form.eyebrow ? (
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold-text">
+                      {form.eyebrow}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 font-display text-2xl leading-tight text-ink">
+                    {renderHeadlineWithAccent(
+                      form.headline || selectedProduct?.name || "Headline preview",
+                      form.accent_word,
+                    )}
+                  </p>
+                  {form.description ? (
+                    <p className="mt-1.5 text-xs text-muted">{form.description}</p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {form.primary_label ? (
+                      <span className="inline-flex h-8 items-center rounded-[2px] bg-ink px-3 text-[11px] text-ivory">
+                        {form.primary_label}
+                      </span>
+                    ) : null}
+                    {form.secondary_label ? (
+                      <span className="inline-flex h-8 items-center rounded-[2px] border border-ink px-3 text-[11px] text-ink">
+                        {form.secondary_label}
+                      </span>
+                    ) : null}
+                    {form.show_whatsapp ? (
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-[2px] border border-rule text-ink">
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <div className={previewMode === "desktop" ? "col-span-5" : "order-1"}>
+                  <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[2px] border border-rule bg-placeholder">
+                    {editingSlide?.thumb_key ? (
+                      <MediaImage
+                        objectKey={editingSlide.thumb_key}
+                        alt={editingSlide.alt_text || "Preview"}
+                        variant="thumb"
+                        fill
+                        className="object-cover"
+                      />
+                    ) : null}
+                    <div className="absolute inset-x-0 bottom-0 bg-ink/85 p-2 text-[10px] text-ivory">
+                      {form.image_caption || selectedProduct?.name || "Caption"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-ink sm:col-span-2">
+                Linked product (live price & stock)
                 <select
                   required
                   value={form.product_id}
@@ -666,7 +887,21 @@ export function HeroSlidesView() {
               </label>
 
               <label className="block text-sm font-medium text-ink">
-                Chip label (tab button text)
+                Eyebrow ({form.eyebrow.length}/120)
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.eyebrow}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, eyebrow: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Chip label ({form.occasion_label.length}/60)
                 <input
                   type="text"
                   maxLength={60}
@@ -675,106 +910,207 @@ export function HeroSlidesView() {
                     setForm((f) => ({ ...f, occasion_label: e.target.value }));
                     setDirty(true);
                   }}
-                  placeholder="Defaults to product name"
                   className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
                 />
               </label>
 
               <label className="block text-sm font-medium text-ink">
-                Headline override (optional)
+                Headline ({form.headline.length}/140)
                 <input
                   type="text"
-                  maxLength={160}
-                  value={form.title}
+                  maxLength={140}
+                  value={form.headline}
                   onChange={(e) => {
-                    setForm((f) => ({ ...f, title: e.target.value }));
+                    setForm((f) => ({ ...f, headline: e.target.value }));
                     setDirty(true);
                   }}
-                  placeholder="Defaults to product name"
                   className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
                 />
               </label>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium text-ink">
-                  Action buttons
-                  <select
-                    value={form.cta_set}
-                    onChange={(e) => {
-                      setForm((f) => ({
-                        ...f,
-                        cta_set: e.target.value as FormState["cta_set"],
-                      }));
-                      setDirty(true);
-                    }}
-                    className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
-                  >
-                    <option value="full">View + Quick add + WhatsApp</option>
-                    <option value="view_whatsapp">View + WhatsApp</option>
-                    <option value="view_only">View only</option>
-                  </select>
-                </label>
-
-                <label className="block text-sm font-medium text-ink">
-                  Status
-                  <select
-                    value={form.status}
-                    onChange={(e) => {
-                      setForm((f) => ({
-                        ...f,
-                        status: e.target.value as FormState["status"],
-                      }));
-                      setDirty(true);
-                    }}
-                    className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
-                  >
-                    <option value="published">Published</option>
-                    <option value="draft">Draft</option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium text-ink">
-                  Start date (optional)
-                  <input
-                    type="datetime-local"
-                    value={form.starts_at}
-                    onChange={(e) => {
-                      setForm((f) => ({ ...f, starts_at: e.target.value }));
-                      setDirty(true);
-                    }}
-                    className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
-                  />
-                </label>
-
-                <label className="block text-sm font-medium text-ink">
-                  End date (optional)
-                  <input
-                    type="datetime-local"
-                    value={form.ends_at}
-                    onChange={(e) => {
-                      setForm((f) => ({ ...f, ends_at: e.target.value }));
-                      setDirty(true);
-                    }}
-                    className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
-                  />
-                </label>
-              </div>
-
-              <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
+              <label className="block text-sm font-medium text-ink">
+                Italic accent word (must appear in headline)
                 <input
-                  type="checkbox"
-                  checked={form.is_visible}
+                  type="text"
+                  maxLength={60}
+                  value={form.accent_word}
                   onChange={(e) => {
-                    setForm((f) => ({ ...f, is_visible: e.target.checked }));
+                    setForm((f) => ({ ...f, accent_word: e.target.value }));
                     setDirty(true);
                   }}
-                  className="h-5 w-5 accent-ink"
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
                 />
-                <span>Visible on storefront</span>
               </label>
+
+              <label className="block text-sm font-medium text-ink sm:col-span-2">
+                Description ({form.description.length}/320)
+                <textarea
+                  rows={2}
+                  maxLength={320}
+                  value={form.description}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, description: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block w-full rounded-[2px] border border-rule bg-white px-3 py-2 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Primary button label ({form.primary_label.length}/60)
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={form.primary_label}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, primary_label: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Primary button link (internal path or https)
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={form.primary_link}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, primary_link: e.target.value }));
+                    setDirty(true);
+                  }}
+                  placeholder="/shop"
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Secondary button label ({form.secondary_label.length}/60)
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={form.secondary_label}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, secondary_label: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Secondary button link (internal path or https)
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={form.secondary_link}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, secondary_link: e.target.value }));
+                    setDirty(true);
+                  }}
+                  placeholder="/custom"
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Image caption ({form.image_caption.length}/160)
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={form.image_caption}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, image_caption: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Status
+                <select
+                  value={form.status}
+                  onChange={(e) => {
+                    setForm((f) => ({
+                      ...f,
+                      status: e.target.value as FormState["status"],
+                    }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                >
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                Start date (optional)
+                <input
+                  type="datetime-local"
+                  value={form.starts_at}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, starts_at: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <label className="block text-sm font-medium text-ink">
+                End date (optional)
+                <input
+                  type="datetime-local"
+                  value={form.ends_at}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, ends_at: e.target.value }));
+                    setDirty(true);
+                  }}
+                  className="mt-1 block min-h-[44px] w-full rounded-[2px] border border-rule bg-white px-3 text-sm text-ink"
+                />
+              </label>
+
+              <div className="flex flex-wrap gap-6 sm:col-span-2">
+                <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.show_quick_add}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, show_quick_add: e.target.checked }));
+                      setDirty(true);
+                    }}
+                    className="h-5 w-5 accent-ink"
+                  />
+                  <span>Show Quick add</span>
+                </label>
+                <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.show_whatsapp}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, show_whatsapp: e.target.checked }));
+                      setDirty(true);
+                    }}
+                    className="h-5 w-5 accent-ink"
+                  />
+                  <span>Show WhatsApp button</span>
+                </label>
+                <label className="flex min-h-[44px] items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={form.is_visible}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, is_visible: e.target.checked }));
+                      setDirty(true);
+                    }}
+                    className="h-5 w-5 accent-ink"
+                  />
+                  <span>Visible on storefront</span>
+                </label>
+              </div>
             </div>
 
             <div className="mt-6 flex justify-end gap-3">

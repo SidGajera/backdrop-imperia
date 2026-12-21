@@ -1,16 +1,19 @@
-"""Step 31 Hero Slider API (PROMPT.md 1.28, 1.30).
+"""Step 31 & 32 Hero Slider API (PROMPT.md 1.28, 1.30, 1.31).
 
-Public endpoint returns only valid, published, in-stock slides with primary photos
-and live pricing/variants. Falls back to featured in-stock products with photos
-when the hero_slides table is empty or has no valid entries.
-Admin endpoints follow 1.28: RBAC (cms:read / cms:write), validation, soft delete
-with restore, drag-and-drop reorder, audit log, and cache version bump.
+Public endpoint returns valid, published, in-stock slides with live pricing/variants
+and full v2 hero block fields (eyebrow, headline, accent_word, description, primary
+and secondary CTAs, quick_add/whatsapp toggles, image_caption).
+Falls back to featured in-stock products when hero_slides is empty or all invalid.
+Admin endpoints follow 1.28: RBAC (cms:read / cms:write), strict validation,
+duplicate, soft delete with restore, drag-and-drop reorder, audit log, and cache bump.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
@@ -51,6 +54,17 @@ class HeroSlidePayload(BaseModel):
     title: str | None = Field(default=None, max_length=160)
     short_line: str | None = Field(default=None, max_length=280)
     occasion_label: str | None = Field(default=None, max_length=60)
+    eyebrow: str | None = Field(default=None, max_length=120)
+    headline: str | None = Field(default=None, max_length=140)
+    accent_word: str | None = Field(default=None, max_length=60)
+    description: str | None = Field(default=None, max_length=320)
+    primary_label: str | None = Field(default=None, max_length=60)
+    primary_link: str | None = Field(default=None, max_length=300)
+    secondary_label: str | None = Field(default=None, max_length=60)
+    secondary_link: str | None = Field(default=None, max_length=300)
+    show_quick_add: bool = True
+    show_whatsapp: bool = True
+    image_caption: str | None = Field(default=None, max_length=160)
     price_source: str = "product"
     cta_set: str = "full"
     starts_at: datetime | None = None
@@ -90,6 +104,24 @@ def _is_within_schedule(
     return not (e is not None and now > e)
 
 
+def _is_safe_link(url: str) -> bool:
+    clean = url.strip()
+    if not clean:
+        return True
+    if clean.startswith(("/", "#", "?")):
+        return not clean.startswith("//")
+    parsed = urlparse(clean)
+    return parsed.scheme == "https" and bool(parsed.netloc)
+
+
+def _accent_in_headline(accent: str, headline: str) -> bool:
+    clean_accent = accent.strip()
+    if not clean_accent:
+        return True
+    pattern = re.escape(clean_accent)
+    return re.search(rf"(?<!\w){pattern}(?!\w)", headline, re.IGNORECASE) is not None
+
+
 def _parse_bool(raw: str | None, default: bool) -> bool:
     if raw is None or raw.strip() == "":
         return default
@@ -107,7 +139,6 @@ def _load_slider_settings(db: Session) -> dict[str, Any]:
         )
     )
     kv = {r.setting_key: r.value_text for r in rows}
-
     enabled = _parse_bool(kv.get(SETTING_ENABLED), True)
     auto_advance = _parse_bool(kv.get(SETTING_AUTO_ADVANCE), False)
     raw_ms = kv.get(SETTING_INTERVAL_MS, str(DEFAULT_INTERVAL_MS))
@@ -115,7 +146,6 @@ def _load_slider_settings(db: Session) -> dict[str, Any]:
         interval_ms = max(3000, min(20000, int(raw_ms)))
     except (TypeError, ValueError):
         interval_ms = DEFAULT_INTERVAL_MS
-
     return {
         "enabled": enabled,
         "auto_advance": auto_advance,
@@ -140,7 +170,6 @@ def _upsert_setting(db: Session, key: str, value: str, user_id: int | None) -> N
 
 def _in_stock_variants(product: Product) -> list[ProductVariant]:
     active = [v for v in product.variants if v.status == "active"]
-    # stock_qty is None means made-to-order (always in stock); otherwise must be > 0.
     available = [v for v in active if v.stock_qty is None or v.stock_qty > 0]
     return sorted(available, key=lambda v: (v.sort_order, v.price_paise, v.id))
 
@@ -187,6 +216,21 @@ def _resolve_media(
     return None
 
 
+def _short_chip_label(product: Product) -> str:
+    label = product.name.split(" Backdrop")[0].split(" for ")[0].strip()
+    if len(label) > 28:
+        cut = label[:28].rsplit(" ", 1)[0].rstrip(",.- ")
+        label = cut if len(cut) >= 10 else label[:27].rstrip()
+    return label or product.occasion.title()
+
+
+def _clean_opt(val: str | None) -> str | None:
+    if val is None:
+        return None
+    stripped = val.strip()
+    return stripped or None
+
+
 def _serialize_public_slide(
     db: Session,
     *,
@@ -199,11 +243,22 @@ def _serialize_public_slide(
     occasion_override: str | None,
     price_source: str,
     cta_set: str,
+    eyebrow: str | None = None,
+    headline: str | None = None,
+    accent_word: str | None = None,
+    description: str | None = None,
+    primary_label: str | None = None,
+    primary_link: str | None = None,
+    secondary_label: str | None = None,
+    secondary_link: str | None = None,
+    show_quick_add: bool = True,
+    show_whatsapp: bool = True,
+    image_caption: str | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
-    title = (title_override or "").strip() or product.name
-    short_line = (short_line_override or "").strip() or product.short_description
-    occasion_label = (occasion_override or "").strip() or product.name
+    title = _clean_opt(title_override) or product.name
+    short_line = _clean_opt(short_line_override) or product.short_description
+    occasion_label = _clean_opt(occasion_override) or _short_chip_label(product)
     min_price = min(v.price_paise for v in variants) if variants else product.starting_price_paise
     canonical_product_url = site_url(f"/product/{product.slug}", settings)
     wa_msg = (
@@ -215,6 +270,10 @@ def _serialize_public_slide(
     main_key = media.main_storage_key or media.storage_key or media.object_key
     thumb_key = media.thumb_storage_key or main_key
 
+    resolved_headline = _clean_opt(headline) or _clean_opt(title_override) or product.name
+    resolved_description = _clean_opt(description)
+    resolved_caption = _clean_opt(image_caption) or title
+
     return {
         "id": slide_id,
         "product_id": product.id,
@@ -223,6 +282,17 @@ def _serialize_public_slide(
         "title": title,
         "short_line": short_line,
         "occasion_label": occasion_label,
+        "eyebrow": _clean_opt(eyebrow),
+        "headline": resolved_headline,
+        "accent_word": _clean_opt(accent_word),
+        "description": resolved_description,
+        "primary_label": _clean_opt(primary_label),
+        "primary_link": _clean_opt(primary_link),
+        "secondary_label": _clean_opt(secondary_label),
+        "secondary_link": _clean_opt(secondary_link),
+        "show_quick_add": show_quick_add,
+        "show_whatsapp": show_whatsapp,
+        "image_caption": resolved_caption,
         "price_source": price_source,
         "price_paise": min_price,
         "cta_set": cta_set,
@@ -248,13 +318,6 @@ def _serialize_public_slide(
             for v in variants
         ],
     }
-
-
-def _short_chip_label(product: Product) -> str:
-    label = product.name.split(" Backdrop")[0].split(" for ")[0].strip()
-    if len(label) > 28:
-        label = label[:27].rstrip() + "..."
-    return label or product.occasion.title()
 
 
 def _fetch_featured_fallback(db: Session, limit: int = 4) -> list[dict[str, Any]]:
@@ -284,11 +347,43 @@ def _fetch_featured_fallback(db: Session, limit: int = 4) -> list[dict[str, Any]
         media = _resolve_media(db, product, None)
         if media is None:
             continue
-        # Avoid duplicate visual artwork in the default featured set
         if media.blur_data_url and media.blur_data_url in seen_blurs:
             continue
         if media.blur_data_url:
             seen_blurs.add(media.blur_data_url)
+
+        idx = len(slides)
+        min_rupees = round(min(v.price_paise for v in variants) / 100)
+        occ_title = (product.occasion or "Featured").strip().title()
+
+        accent_word: str | None
+        if idx == 0:
+            # Slide 1 matches the original homepage hero copy verbatim (Step 32 B4)
+            eyebrow = "Photography backdrops, printed to order"
+            headline = "Where every first photo begins."
+            accent_word = "begins."
+            description = (
+                "Washable, wrinkle resistant fabric backdrops for newborn, birthday "
+                "and maternity shoots. Hang it, shoot it, wash it, shoot again."
+            )
+            primary_label = f"Shop backdrops from ₹{min_rupees:,}"
+            primary_link = "/shop"
+            secondary_label = "Send us your wall size"
+            secondary_link = "/custom"
+        else:
+            short_name = _short_chip_label(product).rstrip(".")
+            words = short_name.split()
+            headline = short_name
+            accent_word = words[-1] if words else None
+            eyebrow = f"{occ_title} collection"
+            description = (product.short_description or "").strip()[:220] or (
+                "Printed on washable, matte, wrinkle resistant fabric in Surat."
+            )
+            primary_label = "View backdrop"
+            primary_link = f"/product/{product.slug}"
+            secondary_label = f"Shop {occ_title}"
+            secondary_link = f"/collections/{product.occasion.lower()}"
+
         slides.append(
             _serialize_public_slide(
                 db,
@@ -301,6 +396,17 @@ def _fetch_featured_fallback(db: Session, limit: int = 4) -> list[dict[str, Any]
                 occasion_override=_short_chip_label(product),
                 price_source="product",
                 cta_set="full",
+                eyebrow=eyebrow,
+                headline=headline,
+                accent_word=accent_word,
+                description=description,
+                primary_label=primary_label,
+                primary_link=primary_link,
+                secondary_label=secondary_label,
+                secondary_link=secondary_link,
+                show_quick_add=True,
+                show_whatsapp=True,
+                image_caption=product.name,
             )
         )
         if len(slides) >= limit:
@@ -360,6 +466,17 @@ def get_public_hero_slides(db: Session = Depends(get_db)) -> dict[str, Any]:  # 
                 occasion_override=row.occasion_label,
                 price_source=row.price_source,
                 cta_set=row.cta_set,
+                eyebrow=row.eyebrow,
+                headline=row.headline,
+                accent_word=row.accent_word,
+                description=row.description,
+                primary_label=row.primary_label,
+                primary_link=row.primary_link,
+                secondary_label=row.secondary_label,
+                secondary_link=row.secondary_link,
+                show_quick_add=row.show_quick_add,
+                show_whatsapp=row.show_whatsapp,
+                image_caption=row.image_caption,
             )
         )
         if len(valid_slides) >= MAX_PUBLIC_SLIDES:
@@ -368,9 +485,6 @@ def get_public_hero_slides(db: Session = Depends(get_db)) -> dict[str, Any]:  # 
     if configured and valid_slides:
         source = "admin"
         slides = valid_slides
-    elif configured and not valid_slides:
-        source = "featured_fallback"
-        slides = _fetch_featured_fallback(db, limit=4)
     else:
         source = "featured_fallback"
         slides = _fetch_featured_fallback(db, limit=4)
@@ -404,8 +518,10 @@ def _serialize_admin_slide(db: Session, row: HeroSlide) -> dict[str, Any]:
         )
     )
     variants = _in_stock_variants(product) if product is not None else []
-    min_price = min(v.price_paise for v in variants) if variants else (
-        product.starting_price_paise if product is not None else None
+    min_price = (
+        min(v.price_paise for v in variants)
+        if variants
+        else (product.starting_price_paise if product is not None else None)
     )
     now = datetime.now(UTC)
     issues: list[str] = []
@@ -450,6 +566,17 @@ def _serialize_admin_slide(db: Session, row: HeroSlide) -> dict[str, Any]:
         "title": row.title,
         "short_line": row.short_line,
         "occasion_label": row.occasion_label,
+        "eyebrow": row.eyebrow,
+        "headline": row.headline,
+        "accent_word": row.accent_word,
+        "description": row.description,
+        "primary_label": row.primary_label,
+        "primary_link": row.primary_link,
+        "secondary_label": row.secondary_label,
+        "secondary_link": row.secondary_link,
+        "show_quick_add": row.show_quick_add,
+        "show_whatsapp": row.show_whatsapp,
+        "image_caption": row.image_caption,
         "price_source": row.price_source,
         "live_price_paise": min_price,
         "in_stock_count": len(variants),
@@ -473,6 +600,28 @@ def _validate_slide_payload(db: Session, payload: HeroSlidePayload) -> None:
         raise HTTPException(status_code=422, detail="Invalid price source.")
     if payload.cta_set not in _VALID_CTA_SETS:
         raise HTTPException(status_code=422, detail="Invalid button set.")
+    if payload.primary_link and not _is_safe_link(payload.primary_link):
+        raise HTTPException(
+            status_code=422,
+            detail="Primary link must be an internal path (starting with /) or an https URL.",
+        )
+    if payload.secondary_link and not _is_safe_link(payload.secondary_link):
+        raise HTTPException(
+            status_code=422,
+            detail="Secondary link must be an internal path (starting with /) or an https URL.",
+        )
+    if payload.accent_word and payload.accent_word.strip():
+        headline_text = (payload.headline or payload.title or "").strip()
+        if not headline_text:
+            raise HTTPException(
+                status_code=422,
+                detail="Enter a headline before setting an accent word.",
+            )
+        if not _accent_in_headline(payload.accent_word, headline_text):
+            raise HTTPException(
+                status_code=422,
+                detail="Accent word must appear as a word inside the headline.",
+            )
     start_utc = _as_utc(payload.starts_at)
     end_utc = _as_utc(payload.ends_at)
     if start_utc is not None and end_utc is not None and end_utc < start_utc:
@@ -564,9 +713,20 @@ def admin_create_hero_slide(
         product_id=payload.product_id,
         collection_id=payload.collection_id,
         media_asset_id=payload.media_asset_id,
-        title=payload.title.strip() if payload.title else None,
-        short_line=payload.short_line.strip() if payload.short_line else None,
-        occasion_label=payload.occasion_label.strip() if payload.occasion_label else None,
+        title=_clean_opt(payload.title),
+        short_line=_clean_opt(payload.short_line),
+        occasion_label=_clean_opt(payload.occasion_label),
+        eyebrow=_clean_opt(payload.eyebrow),
+        headline=_clean_opt(payload.headline),
+        accent_word=_clean_opt(payload.accent_word),
+        description=_clean_opt(payload.description),
+        primary_label=_clean_opt(payload.primary_label),
+        primary_link=_clean_opt(payload.primary_link),
+        secondary_label=_clean_opt(payload.secondary_label),
+        secondary_link=_clean_opt(payload.secondary_link),
+        show_quick_add=payload.show_quick_add,
+        show_whatsapp=payload.show_whatsapp,
+        image_caption=_clean_opt(payload.image_caption),
         price_source=payload.price_source,
         cta_set=payload.cta_set,
         starts_at=payload.starts_at,
@@ -587,6 +747,7 @@ def admin_create_hero_slide(
         before=None,
         after={
             "product_id": row.product_id,
+            "headline": row.headline,
             "occasion_label": row.occasion_label,
             "status": row.status,
         },
@@ -611,6 +772,7 @@ def admin_update_hero_slide(
     _validate_slide_payload(db, payload)
     before = {
         "product_id": row.product_id,
+        "headline": row.headline,
         "occasion_label": row.occasion_label,
         "is_visible": row.is_visible,
         "status": row.status,
@@ -619,9 +781,20 @@ def admin_update_hero_slide(
     row.product_id = payload.product_id
     row.collection_id = payload.collection_id
     row.media_asset_id = payload.media_asset_id
-    row.title = payload.title.strip() if payload.title else None
-    row.short_line = payload.short_line.strip() if payload.short_line else None
-    row.occasion_label = payload.occasion_label.strip() if payload.occasion_label else None
+    row.title = _clean_opt(payload.title)
+    row.short_line = _clean_opt(payload.short_line)
+    row.occasion_label = _clean_opt(payload.occasion_label)
+    row.eyebrow = _clean_opt(payload.eyebrow)
+    row.headline = _clean_opt(payload.headline)
+    row.accent_word = _clean_opt(payload.accent_word)
+    row.description = _clean_opt(payload.description)
+    row.primary_label = _clean_opt(payload.primary_label)
+    row.primary_link = _clean_opt(payload.primary_link)
+    row.secondary_label = _clean_opt(payload.secondary_label)
+    row.secondary_link = _clean_opt(payload.secondary_link)
+    row.show_quick_add = payload.show_quick_add
+    row.show_whatsapp = payload.show_whatsapp
+    row.image_caption = _clean_opt(payload.image_caption)
     row.price_source = payload.price_source
     row.cta_set = payload.cta_set
     row.starts_at = payload.starts_at
@@ -640,11 +813,67 @@ def admin_update_hero_slide(
         before=before,
         after={
             "product_id": row.product_id,
+            "headline": row.headline,
             "occasion_label": row.occasion_label,
             "is_visible": row.is_visible,
             "status": row.status,
             "sort_order": row.sort_order,
         },
+        request=request,
+    )
+    db.commit()
+    _bump_cache_version()
+    return out
+
+
+@admin_hero_slides_router.post("/{slide_id}/duplicate", status_code=status.HTTP_201_CREATED)
+def admin_duplicate_hero_slide(
+    slide_id: int,
+    request: Request,
+    user: User = Depends(require_permission("cms:write")),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    src = db.scalar(select(HeroSlide).where(HeroSlide.id == slide_id))
+    if src is None:
+        raise HTTPException(status_code=404, detail="Hero slide not found.")
+    copy = HeroSlide(
+        public_id=generate_ulid(),
+        product_id=src.product_id,
+        collection_id=src.collection_id,
+        media_asset_id=src.media_asset_id,
+        title=src.title,
+        short_line=src.short_line,
+        occasion_label=f"{src.occasion_label} (copy)"[:60] if src.occasion_label else None,
+        eyebrow=src.eyebrow,
+        headline=src.headline,
+        accent_word=src.accent_word,
+        description=src.description,
+        primary_label=src.primary_label,
+        primary_link=src.primary_link,
+        secondary_label=src.secondary_label,
+        secondary_link=src.secondary_link,
+        show_quick_add=src.show_quick_add,
+        show_whatsapp=src.show_whatsapp,
+        image_caption=src.image_caption,
+        price_source=src.price_source,
+        cta_set=src.cta_set,
+        starts_at=src.starts_at,
+        ends_at=src.ends_at,
+        sort_order=src.sort_order + 1,
+        is_visible=False,
+        status="draft",
+    )
+    db.add(copy)
+    db.flush()
+    out = _serialize_admin_slide(db, copy)
+    record_audit_log(
+        db,
+        action="hero_slide.duplicate",
+        entity_type="hero_slide",
+        entity_id=str(copy.id),
+        actor=user,
+        before={"source_id": src.id},
+        after={"new_id": copy.id, "status": copy.status},
         request=request,
     )
     db.commit()

@@ -113,6 +113,7 @@ export const API_ROUTES = {
   adminHeroSlides: "/api/v1/admin/hero-slides",
   adminHeroSlide: (id: number) => `/api/v1/admin/hero-slides/${id}`,
   adminHeroSlideRestore: (id: number) => `/api/v1/admin/hero-slides/${id}/restore`,
+  adminHeroSlideDuplicate: (id: number) => `/api/v1/admin/hero-slides/${id}/duplicate`,
   adminHeroSlidesReorder: "/api/v1/admin/hero-slides/reorder",
   adminHeroSliderSettings: "/api/v1/admin/hero-slides/settings",
 } as const;

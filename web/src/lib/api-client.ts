@@ -634,6 +634,17 @@ export type HeroSlidePublic = {
   title: string;
   short_line: string;
   occasion_label: string;
+  eyebrow?: string | null;
+  headline?: string | null;
+  accent_word?: string | null;
+  description?: string | null;
+  primary_label?: string | null;
+  primary_link?: string | null;
+  secondary_label?: string | null;
+  secondary_link?: string | null;
+  show_quick_add?: boolean;
+  show_whatsapp?: boolean;
+  image_caption?: string | null;
   price_source: string;
   price_paise: number;
   cta_set: string;

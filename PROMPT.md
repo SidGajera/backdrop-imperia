@@ -262,6 +262,15 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Analytics (consent aware, no personal data): hero_slide_view (slide id, index), hero_cta_click (slide id, button), hero_chip_click. Used to keep or drop slides by real click data.
 - Never remove existing hero content (headline, intro, both buttons, trust numbers, price tag). Admin can switch the slider off, which restores the single card.
 
+## 1.31 Hero slider v2: the whole hero block is the slide
+- Supersedes the "only the image card slides" part of 1.30. Everything else in 1.30 (buttons, accessibility, performance, analytics, admin source) stays. The slide is the whole hero: eyebrow line, headline (with one italic accent word), supporting paragraph, primary and secondary buttons, the image card with price tag and caption, and the occasion chips. Left text and right image change together, one slide at a time. The site-level trust stats (15+ years, 50,000+ deliveries) stay outside the slider and never change between slides.
+- Slide fields (admin, hero_slides, all optional except the image and one link): eyebrow, headline, accent word (must be a word inside the headline), description, primary button label and link, secondary button label and link, quick add on or off, WhatsApp button on or off, image (media asset id), image caption, product or collection link for live price and stock, chip label, schedule, sort order, visible. Missing text fields hide that element, never show dummy text (1.25). Links can point to a product, a collection, a page or an anchor and are validated (internal path or https only).
+- Button rule: buttons sit inside the slide text column on desktop and under the text on mobile, they are real links or buttons (never one big link wrapping the slide, because nested links break accessibility). Max 2 text buttons plus an optional "Ask on WhatsApp" icon button. Single line labels, 44 px high, visible focus.
+- Layout without jumping: all slides sit in one CSS grid stack so the tallest slide sets the height (no layout shift when changing slides); desktop is a 2 column grid (text 6 columns, image 6 columns), mobile stacks image first then text then buttons. Text may transition with a short fade and 8 px rise (200 to 300 ms), the image with a fade or slide, never both heavy. prefers-reduced-motion removes movement.
+- SEO and accessibility: only the first slide's headline is the page h1 (server rendered); other slides use h2 or a paragraph with the same styling. Hidden slides are aria-hidden, inert, and their buttons are not focusable. Controls: previous and next arrows, dots or chips, pause when auto advance is on, swipe, keyboard. Slide label "n of total". No text baked into images.
+- Performance: slide 1 text and image are server rendered, image eager with fetchpriority high (LCP). Slides 2 and up lazy load their image and fonts are already loaded, so no extra font requests. No increase of CLS (must stay 0) and LCP must not get worse than the Step 29 baseline.
+- Content fallback: with zero admin slides the site shows the current hero (the existing headline and featured product image) as slide 1, so the home page never goes blank. Default copy for that fallback comes from admin settings, not code.
+
 ## Recommended run order (read this first)
 Steps 1 to 14 are the base build. After that, run in this order so no step builds something a later step removes:
 1. Step 15 (diagnose and fix: product page error, logo, loaders).
@@ -271,7 +280,7 @@ Steps 1 to 14 are the base build. After that, run in this order so no step build
 5. Step 23 (link previews for every URL, WhatsApp number).
 6. Step 18 (conversion pass and pagination), then Step 19 (responsive), then Step 21 (icons), then Step 20 (assets and errors).
 7. Audit fixes, then Final review.
-Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Then Step 26 (share and no dummy content), Step 27 (customer accounts), Step 28 (competitor gap review and original features). Then Step 29 (regression baseline, run before any further feature work) and Step 30 (admin content management). From now on every step starts and ends with the baseline comparison from 1.29. Then Step 31 (hero slider with action buttons). Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
+Step 25 (full functional QA and bug fix) runs right after Step 15 and again before launch, because every later step can break a feature. Then Step 26 (share and no dummy content), Step 27 (customer accounts), Step 28 (competitor gap review and original features). Then Step 29 (regression baseline, run before any further feature work) and Step 30 (admin content management). From now on every step starts and ends with the baseline comparison from 1.29. Then Step 31 (hero slider with action buttons). Then Step 32 (hero slider v2: whole hero block slides). Step 8 (admin) can be run or rebuilt at any point after Step 15. Step 16 is superseded by Step 22 and must not be run.
 Which rule wins: image formats and sizes (1.23, Step 24), folder names and layout (1.15, Step 22), database speed (1.21, Step 22), previews and WhatsApp (1.22, Step 23), assets and errors (1.19, Step 20).
 
 
@@ -790,6 +799,24 @@ D. VERIFY AND REPORT
 - Run lint, typecheck, tests, smoke suite, compare_baseline, crawl, content integrity check. Deliver before and after screenshots at 390 and 1360 px, the metrics table, the admin screens, and exact command output. Update README.md and the PROMPT.md change log. Then wait.
 ```
 
+## Step 32: Hero slider v2 (whole hero block slides)
+```
+STEP 32: HERO SLIDER V2. Read PROMPT.md sections 1.2, 1.18, 1.23, 1.25, 1.28, 1.29, 1.30 and 1.31 first. Take the baseline (Step 29) first. Do not break the current slider, quick add, WhatsApp buttons, admin hero slides, or anything else on the home page.
+A. AUDIT (report first)
+1. Show how the home hero is built today: which part sits inside the HeroSlider component and which is static. Confirm the headline, paragraph, buttons and stats are static and only the right image card changes. Report LCP, CLS and JS size at 390 and 1360 px.
+B. BUILD
+1. Change the slider so the whole hero block (eyebrow, headline with accent word, paragraph, buttons, image card, price tag, caption, chips) is the slide per 1.31. Keep the trust stats outside the slider. All slides in one grid stack so height never jumps. Server render slide 1 (the only h1).
+2. Extend hero_slides (Alembic, reversible, additive): eyebrow, headline, accent_word, description, primary_label, primary_link, secondary_label, secondary_link, show_quick_add, show_whatsapp, image_caption. Backfill existing slides from their current title and short line so nothing disappears. Keep every existing column and API field.
+3. Admin: update /admin/hero-slides with the new fields, live preview of the whole hero at desktop and mobile, drag and drop order, schedule, duplicate, soft delete with restore, link validation, accent word must exist in the headline, character limits that keep text on 2 to 3 lines. 1.28 admin standard applies.
+4. Seed the first slide with the current hero text so the page looks the same before and after. Add 2 to 4 sample slides using real in-stock featured products only when I ask; do not invent offers or claims.
+5. Controls, keyboard, swipe, ARIA, reduced motion, analytics events exactly per 1.30 and 1.31. Auto advance stays off unless switched on in admin.
+C. TESTS
+- Playwright at 390, 768 and 1360 px: whole block changes together, chips stay in sync, each button works (primary, secondary, quick add changes bag count, WhatsApp link has product name and https URL), fallback with zero slides, one slide hides controls, long headline does not overflow or jump the layout, keyboard and swipe, axe clean, no console errors, CLS 0.
+- Compare LCP, CLS and JS against the baseline: LCP not worse, JS growth at most 15 KB gzipped. Run smoke suite and compare_baseline.
+D. VERIFY AND REPORT
+- Deliver before and after screenshots at 390 and 1360 px for slide 1 and slide 2, the metrics table, admin screens, and exact command output. Update README.md and the PROMPT.md change log. Then wait.
+```
+
 ## Audit fixes prompt (after any "all done" claim)
 ```
 AUDIT FIXES. 1) Run the API test suite against real MySQL 8.4 and make every test pass, including FULLTEXT search. 2) Cache shop, collection, product, home and policy pages with revalidation and on demand revalidation. 3) Remove /media-test and any dev only pages from production. 4) Compare every page to design/screens at 1360 and 390 widths with Playwright screenshots, list differences, fix them. 5) Report exact command output for tests, lint, typecheck and build.
@@ -808,7 +835,8 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
-- 2026-12-21: Completed Step 31 Hero Slider (1.28, 1.29, 1.30): `0012_hero_slides` migration (tested UP/DOWN/UP on MySQL), `HeroSlide` ORM model, `api/app/routers/hero_slides.py` (public live-price/in-stock filtered endpoint + featured fallback with compact chip labels + RBAC admin CRUD/reorder/soft-delete/restore/settings + audit log), `web/src/components/home/hero-slider.tsx` (native scroll-snap, `6.0 KB` gzipped chunk, single-line `View backdrop`/`Quick add`/`Ask on WhatsApp` buttons, chips as tabs, solid mobile panel, WAI-ARIA carousel + keyboard + `prefers-reduced-motion`, auto-advance OFF by default), `/admin/hero-slides` screen, `api/tests/test_hero_slides_step31.py` (`2/2`), and `web/tests/e2e/hero-slider-step31.spec.ts` (`5/5` incl. axe).
+- 2026-12-21: Completed Step 32 Hero Slider v2 (1.28, 1.29, 1.30, 1.31): `0013_hero_slides_v2` migration (tested UP/DOWN/UP on MySQL, additive + backfill), `HeroSlide` v2 fields + safe-link & accent-word validation + duplicate endpoint, whole-block CSS grid-stack `HeroSlider` (only Slide 1 renders `<h1>`, trust stats stay outside slider, mobile image-first stacking, short fade+rise transition respecting `prefers-reduced-motion`, CLS `0`), `/admin/hero-slides` with live Desktop/Mobile preview + Duplicate + character counters, `api/tests/test_hero_slides_step32.py` (`2/2`), and `web/tests/e2e/hero-slider-step32.spec.ts` (`5/5` incl. axe).
+- 2026-12-21: Added 1.31 and Step 32 (hero slider v2): the whole hero block (text, buttons, image, chips) slides together, per-slide copy and buttons in admin, one grid stack so no layout shift, first slide is the only h1. Supersedes the image-only part of 1.30.
 - 2026-12-21: Added 1.30 (hero slider standard: manual first, chips as tabs, action buttons in every slide, admin managed, accessible, no layout shift) and Step 31.
 - 2026-12-21: Added 1.28 (everything customers read is managed from admin, with usability standard), 1.29 (no regression, additive only, baseline gate, permanent smoke tests) and Steps 29 (regression baseline and smoke suite) and 30 (admin content management with content map, seed migration and tests).
 - 2026-12-21: Added 1.26 (passwordless customer accounts, DPDP consent), 1.27 (original identity rule for competitor reviews) and Steps 27 (customer accounts) and 28 (competitor gap review and original features). Share rules stay in 1.25 and Step 26.
