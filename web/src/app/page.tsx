@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
+import {
+  HeroCollageSlider,
+  type HeroCollageImage,
+  type HeroCollageSlide,
+} from "@/components/home/hero-collage-slider";
 import { ProductCard } from "@/components/shop/product-card";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -118,16 +123,48 @@ async function fetchBestsellers(): Promise<ProductListItem[]> {
   }
 }
 
-async function fetchCollectionMedia(collectionSlug: string) {
+async function fetchCollectionProducts(
+  collectionSlug: string,
+  pageSize = 6,
+): Promise<{ items: ProductListItem[]; total: number }> {
   try {
     const res = await listProducts(
-      { collection: collectionSlug, sort: "featured", page: 1, page_size: 4 },
+      { collection: collectionSlug, sort: "featured", page: 1, page_size: pageSize },
       { next: { revalidate: 60 } },
     );
-    return res.items.find((p) => p.primary_media)?.primary_media ?? null;
+    return { items: res.items, total: res.total };
   } catch {
-    return null;
+    return { items: [], total: 0 };
   }
+}
+
+async function fetchCollectionMedia(collectionSlug: string) {
+  const { items } = await fetchCollectionProducts(collectionSlug, 4);
+  return items.find((p) => p.primary_media)?.primary_media ?? null;
+}
+
+function pickSlideImages(
+  items: ProductListItem[],
+  fallbackItems: ProductListItem[],
+  max = 3,
+): HeroCollageImage[] {
+  const chosen: HeroCollageImage[] = [];
+  const seenKeys = new Set<string>();
+  const seenBlurs = new Set<string>();
+  for (const product of [...items, ...fallbackItems]) {
+    const media = product.primary_media;
+    if (!media?.object_key || seenKeys.has(media.object_key)) continue;
+    if (media.blur_data_url && seenBlurs.has(media.blur_data_url)) continue;
+    seenKeys.add(media.object_key);
+    if (media.blur_data_url) seenBlurs.add(media.blur_data_url);
+    chosen.push({
+      objectKey: media.object_key,
+      alt: media.alt_text || product.name,
+      blurDataURL: media.blur_data_url ?? null,
+    });
+    if (chosen.length >= max) break;
+  }
+  return chosen;
 }
 
 async function fetchProductMedia(slug: string) {
@@ -151,21 +188,26 @@ export default async function HomePage() {
     cmsBundle,
     bestsellers,
     newbornMedia,
-    birthdayMedia,
-    maternityMedia,
-    festivalMedia,
+    newbornData,
+    birthdayData,
+    maternityData,
+    festivalData,
     textureMedia,
     studioMedia,
   ] = await Promise.all([
     getCmsBundle({ next: { revalidate: 30 } }),
     fetchBestsellers(),
     fetchProductMedia("newborn-boho"),
-    fetchCollectionMedia("birthday"),
-    fetchCollectionMedia("maternity"),
-    fetchCollectionMedia("festival"),
+    fetchCollectionProducts("newborn", 12),
+    fetchCollectionProducts("birthday", 6),
+    fetchCollectionProducts("maternity", 6),
+    fetchCollectionProducts("festival", 6),
     fetchCollectionMedia("texture"),
     fetchCollectionMedia("luxury"),
   ]);
+  const birthdayMedia = birthdayData.items.find((p) => p.primary_media)?.primary_media ?? null;
+  const maternityMedia = maternityData.items.find((p) => p.primary_media)?.primary_media ?? null;
+  const festivalMedia = festivalData.items.find((p) => p.primary_media)?.primary_media ?? null;
   const trustStats = cmsBundle?.trust_stats ?? [];
   const yearsStat = trustStats.find((s) => s.stat_key === "years_printing");
   const deliveriesStat = trustStats.find((s) => s.stat_key === "deliveries_made");
@@ -192,6 +234,90 @@ export default async function HomePage() {
   const whatsappUrl = buildWhatsAppUrl(
     "Hello Backdrop Imperia, I would like to ask about a backdrop.",
   );
+
+  const calmNewbornItems = [...newbornData.items].sort((a, b) => {
+    const aHoli = a.name.toLowerCase().includes("holi") ? 1 : 0;
+    const bHoli = b.name.toLowerCase().includes("holi") ? 1 : 0;
+    if (aHoli !== bHoli) return aHoli - bHoli;
+    const aPrimary = a.slug === "newborn-boho" ? 0 : 1;
+    const bPrimary = b.slug === "newborn-boho" ? 0 : 1;
+    return aPrimary - bPrimary;
+  });
+
+  const sliderSlides: HeroCollageSlide[] = [
+    {
+      id: "newborn",
+      eyebrow: "Newborn collection",
+      headlinePrefix: "Soft frames for",
+      headlineHighlight: "first days.",
+      description:
+        "Warm boho tones, matte arches and gentle textures printed on washable, glare-free fabric for calm newborn sessions.",
+      ctaLabel: "Shop Newborn",
+      ctaHref: "/collections/newborn",
+      secondaryLabel: "Plan your size",
+      secondaryHref: "/planner",
+      note: newbornData.total > 0 ? `${newbornData.total} designs available` : "Printed to order in Surat",
+      images: pickSlideImages(calmNewbornItems, bestsellers, 3),
+    },
+    {
+      id: "birthday",
+      eyebrow: "Birthday collection",
+      headlinePrefix: "Celebrate in",
+      headlineHighlight: "full colour.",
+      description:
+        "Cake smash, jungle safari, balloon arches and pastel studio walls crafted to fold flat, hang cleanly and wash after every party.",
+      ctaLabel: "Shop Birthday",
+      ctaHref: "/collections/birthday",
+      secondaryLabel: "Custom wall size",
+      secondaryHref: "/custom",
+      note: birthdayData.total > 0 ? `${birthdayData.total} designs ready to print` : "4 standard sizes + custom",
+      images: pickSlideImages(birthdayData.items, bestsellers, 3),
+    },
+    {
+      id: "maternity",
+      eyebrow: "Maternity collection",
+      headlinePrefix: "Timeless sets for",
+      headlineHighlight: "quiet portraits.",
+      description:
+        "Subtle drapery, earthy plaster and refined tonal backdrops that keep the focus on every portrait under studio or daylight.",
+      ctaLabel: "Shop Maternity",
+      ctaHref: "/collections/maternity",
+      secondaryLabel: "Studio bundles",
+      secondaryHref: "/studios",
+      note: maternityData.total > 0 ? `${maternityData.total} curated designs` : "Wrinkle resistant matte fabric",
+      images: pickSlideImages(maternityData.items, bestsellers, 3),
+    },
+    {
+      id: "festival",
+      eyebrow: "Festival collection",
+      headlinePrefix: "Seasonal walls,",
+      headlineHighlight: "reused yearly.",
+      description:
+        "Rich festive backdrops designed to roll away cleanly after each season and come back sharp for next year's shoots.",
+      ctaLabel: "Shop Festival",
+      ctaHref: "/collections/festival",
+      secondaryLabel: "All backdrops",
+      secondaryHref: "/shop",
+      note: festivalData.total > 0 ? `${festivalData.total} festive designs` : "Dispatched from Surat",
+      images: pickSlideImages(festivalData.items, bestsellers, 3),
+    },
+  ].filter((slide) => slide.images.length > 0);
+
+  const cmsHeroSlides = (cmsBundle?.banners ?? [])
+    .filter((b) => b.placement === "hero_slide" && b.title.trim() && b.link_url?.startsWith("/"))
+    .map((b, idx): HeroCollageSlide => ({
+      id: `banner-${b.id}`,
+      eyebrow: "Featured",
+      headlinePrefix: b.title,
+      headlineHighlight: "",
+      description: b.body_text,
+      ctaLabel: "Explore now",
+      ctaHref: b.link_url!,
+      secondaryLabel: "Shop all",
+      secondaryHref: "/shop",
+      images: pickSlideImages(bestsellers.slice(idx), bestsellers, 3),
+    }));
+  const allSliderSlides = [...cmsHeroSlides, ...sliderSlides];
 
   return (
     <div className="pb-20 lg:pb-0">
@@ -382,6 +508,9 @@ export default async function HomePage() {
           ))}
         </Container>
       </section>
+
+      {/* 3b. Featured collection collage slider */}
+      <HeroCollageSlider slides={allSliderSlides} />
 
       {/* 4. Shop by the moment */}
       <section className="py-12 lg:py-20">
