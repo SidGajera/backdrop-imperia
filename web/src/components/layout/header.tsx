@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Menu, Search, User, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { LoginModal } from "@/components/account/login-modal";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Logo } from "@/components/ui/logo";
@@ -19,6 +20,7 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
   const [bagCount, setBagCount] = useState(initialBagCount);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchPanelId = useId();
@@ -135,13 +137,25 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
             </a>
           </div>
 
-          <Link
-            href="/account"
+          <button
+            type="button"
+            onClick={() => {
+              const hasSession =
+                typeof document !== "undefined" &&
+                document.cookie.split(";").some((p) => p.trim().startsWith("bi_cust_csrf="));
+              if (hasSession) {
+                router.push("/account");
+              } else {
+                setSearchOpen(false);
+                setMenuOpen(false);
+                setLoginOpen(true);
+              }
+            }}
             aria-label="Account"
             className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-[2px] border border-transparent text-ink transition-colors hover:bg-linen focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-text"
           >
             <User className="h-[19px] w-[19px]" strokeWidth={1.6} aria-hidden="true" />
-          </Link>
+          </button>
 
           <Link
             href="/cart"
@@ -262,6 +276,11 @@ export function Header({ bagCount: initialBagCount = 0 }: HeaderProps) {
           </Container>
         </nav>
       ) : null}
+      <LoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onSignedIn={() => router.refresh()}
+      />
     </header>
   );
 }

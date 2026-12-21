@@ -12,13 +12,17 @@ test.describe("Step 27 customer accounts E2E", () => {
     const email = `pw-cust-${Date.now()}@backdrop-test.invalid`;
     await request.delete(`${API_BASE}/api/v1/account/_test/mail-sink`);
 
-    // 1. Desktop sign-in flow with 6-digit code from dev mail sink.
+    // 1. Verify popup modal opens directly from the header Account icon without leaving Home.
     await page.setViewportSize({ width: 1360, height: 900 });
-    await page.goto("/account/login", { waitUntil: "networkidle" });
-    await page.locator('input[name="email"]').fill(email);
-    await page.screenshot({ path: `${SHOT_DIR}/account_login_1360.png` });
-    await page.getByRole("button", { name: /send sign-in code/i }).click();
-    await expect(page.locator('input[name="code"]')).toBeVisible({ timeout: 10000 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^account$/i }).click();
+    const dialog = page.getByRole("dialog", { name: /^sign in$/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /^send otp$/i })).toBeVisible();
+    await page.screenshot({ path: `${SHOT_DIR}/login_popup_modal_1360.png` });
+    await dialog.locator('input[name="email"]').fill(email);
+    await dialog.getByRole("button", { name: /^send otp$/i }).click();
+    await expect(dialog.locator('input[name="code"]')).toBeVisible({ timeout: 10000 });
 
     const sinkRes = await request.get(
       `${API_BASE}/api/v1/account/_test/mail-sink?email=${encodeURIComponent(email)}`,
@@ -28,8 +32,14 @@ test.describe("Step 27 customer accounts E2E", () => {
     const otpCode = sinkJson.messages[0]?.meta?.code;
     expect(otpCode).toMatch(/^\d{6}$/);
 
-    await page.locator('input[name="code"]').fill(otpCode!);
-    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await dialog.locator('input[name="code"]').fill(otpCode!);
+    await dialog.getByRole("button", { name: /^sign in$/i }).click();
+    // Stays on Home page and closes the modal cleanly!
+    await expect(dialog).toBeHidden({ timeout: 10000 });
+    expect(page.url()).toMatch(/\/$/);
+
+    // Clicking Account icon again now goes straight to /account.
+    await page.getByRole("button", { name: /^account$/i }).click();
     await page.waitForURL(/\/account$/, { timeout: 15000 });
     await expect(page.locator("h1")).toContainText(/hello/i);
     await page.screenshot({ path: `${SHOT_DIR}/account_dashboard_1360.png` });

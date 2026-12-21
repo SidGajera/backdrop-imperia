@@ -165,7 +165,7 @@ export default async function OrderConfirmedPage({
               href="/account/login"
               className="mt-3 inline-flex min-h-[44px] items-center font-body text-[14px] font-medium text-ink underline underline-offset-4 hover:text-gold-text"
             >
-              Save my details with email code
+              Save my details with email OTP
             </Link>
           </div>
         </div>

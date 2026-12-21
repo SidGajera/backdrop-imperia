@@ -9,7 +9,15 @@ import { HoneypotField } from "@/components/ui/honeypot-field";
 import { Input } from "@/components/ui/input";
 import { AccountApiError, accountApi } from "@/lib/account-client";
 
-export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string }) {
+export function SignInCard({
+  redirectTo = "/account",
+  onSuccess,
+  compact = false,
+}: {
+  redirectTo?: string;
+  onSuccess?: () => void;
+  compact?: boolean;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const magicToken = params.get("token");
@@ -32,7 +40,9 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
     accountApi
       .verifyMagicLink(magicToken)
       .then(() => {
-        if (active) router.replace(redirectTo);
+        if (!active) return;
+        if (onSuccess) onSuccess();
+        else router.replace(redirectTo);
       })
       .catch((err) => {
         if (active) {
@@ -47,7 +57,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
     return () => {
       active = false;
     };
-  }, [magicToken, redirectTo, router]);
+  }, [magicToken, onSuccess, redirectTo, router]);
 
   useEffect(() => {
     if (resendLeft <= 0) return;
@@ -73,7 +83,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
       setResendLeft(60);
     } catch (err) {
       setError({
-        summary: err instanceof AccountApiError ? err.message : "Could not send sign-in code.",
+        summary: err instanceof AccountApiError ? err.message : "Could not send OTP.",
         requestId: err instanceof AccountApiError ? err.requestId : null,
         status: err instanceof AccountApiError ? err.status : undefined,
       });
@@ -94,7 +104,8 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
     setBusy(true);
     try {
       await accountApi.verifyCode(email.trim(), digits, marketingConsent);
-      router.replace(redirectTo);
+      if (onSuccess) onSuccess();
+      else router.replace(redirectTo);
     } catch (err) {
       setError({
         summary: err instanceof AccountApiError ? err.message : "Could not verify your code.",
@@ -117,7 +128,8 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
     setBusy(true);
     try {
       await accountApi.loginPassword(email.trim(), password);
-      router.replace(redirectTo);
+      if (onSuccess) onSuccess();
+      else router.replace(redirectTo);
     } catch (err) {
       setError({
         summary: err instanceof AccountApiError ? err.message : "Incorrect email or password.",
@@ -128,7 +140,13 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
   }
 
   return (
-    <div className="mx-auto max-w-[460px] rounded-[2px] border border-rule bg-linen p-7 sm:p-9">
+    <div
+      className={
+        compact
+          ? "w-full"
+          : "mx-auto max-w-[460px] rounded-[2px] border border-rule bg-linen p-7 sm:p-9"
+      }
+    >
       <div className="mb-6 flex gap-2 border-b border-rule pb-3">
         <button
           type="button"
@@ -140,7 +158,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
             mode === "code" ? "bg-ink text-ivory" : "text-ink hover:bg-ivory"
           }`}
         >
-          Email code
+          Email OTP
         </button>
         <button
           type="button"
@@ -181,7 +199,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
             </span>
           </label>
           <p className="font-body text-[12.5px] leading-[1.5] text-muted">
-            No password needed. We email a one-time 6 digit code and link. See our{" "}
+            No password needed. We email a one-time 6 digit OTP and link. See our{" "}
             <Link href="/policies" className="underline underline-offset-4 hover:text-ink">
               Privacy Policy
             </Link>
@@ -193,7 +211,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
             disabled={busy}
             className={buttonClasses({ variant: "primary", size: "md", fullWidth: true })}
           >
-            {busy ? "Sending code..." : "Send sign-in code"}
+            {busy ? "Sending OTP..." : "Send OTP"}
           </button>
         </form>
       ) : null}
@@ -207,7 +225,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
           ) : null}
           <Input
             name="code"
-            label="6 digit code"
+            label="6 digit OTP"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -221,7 +239,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
             disabled={busy}
             className={buttonClasses({ variant: "primary", size: "md", fullWidth: true })}
           >
-            {busy ? "Checking code..." : "Sign in"}
+            {busy ? "Checking OTP..." : "Sign in"}
           </button>
           <div className="flex items-center justify-between gap-2 pt-1 font-body text-[13px]">
             <button
@@ -241,7 +259,7 @@ export function SignInCard({ redirectTo = "/account" }: { redirectTo?: string })
               onClick={(e) => void handleRequestCode(e)}
               className="min-h-[44px] text-ink underline underline-offset-4 disabled:opacity-50"
             >
-              {resendLeft > 0 ? `Resend in ${resendLeft}s` : "Resend code"}
+              {resendLeft > 0 ? `Resend OTP in ${resendLeft}s` : "Resend OTP"}
             </button>
           </div>
         </form>
