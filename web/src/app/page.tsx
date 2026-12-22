@@ -289,10 +289,10 @@ export default async function HomePage() {
     {
       id: "festival",
       eyebrow: "Festival collection",
-      headlinePrefix: "Seasonal walls,",
-      headlineHighlight: "reused yearly.",
+      headlinePrefix: "Festive scenes,",
+      headlineHighlight: "built to last.",
       description:
-        "Rich festive backdrops designed to roll away cleanly after each season and come back sharp for next year's shoots.",
+        "Rich seasonal backdrops printed fresh to order, with crisp colour and matte fabric made to stay sharp for every celebration.",
       ctaLabel: "Shop Festival",
       ctaHref: "/collections/festival",
       secondaryLabel: "All backdrops",
