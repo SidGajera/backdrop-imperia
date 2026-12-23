@@ -74,6 +74,11 @@ export const API_ROUTES = {
   adminFunnel: "/api/v1/admin/funnel",
   siteSettingsPublic: "/api/v1/site-settings",
   publicReviews: "/api/v1/reviews",
+  publicProductReviews: (slug: string) =>
+    `/api/v1/reviews?product_slug=${encodeURIComponent(slug)}&limit=12`,
+  activeCoupons: "/api/v1/coupons/active",
+  shippingEstimate: (pinCode: string, subtotalPaise: number) =>
+    `/api/v1/shipping/estimate?pin_code=${encodeURIComponent(pinCode)}&subtotal_paise=${encodeURIComponent(String(subtotalPaise))}`,
   newsletterSubscribe: "/api/v1/newsletter/subscribe",
   newsletterConfirm: (token: string) =>
     `/api/v1/newsletter/confirm?token=${encodeURIComponent(token)}`,

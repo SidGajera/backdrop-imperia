@@ -93,6 +93,8 @@ export function ProductCard({
           productId={product.id}
           productSlug={product.slug}
           productName={product.name}
+          startingPricePaise={product.starting_price_paise}
+          thumbKey={media?.thumb_storage_key ?? media?.object_key ?? null}
         />
       ) : null}
     </article>

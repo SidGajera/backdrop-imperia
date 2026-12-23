@@ -271,6 +271,13 @@ Give this file to your coding agent. It contains the permanent rules (Part 1) an
 - Performance: slide 1 text and image are server rendered, image eager with fetchpriority high (LCP). Slides 2 and up lazy load their image and fonts are already loaded, so no extra font requests. No increase of CLS (must stay 0) and LCP must not get worse than the Step 29 baseline.
 - Content fallback: with zero admin slides the site shows the current hero (the existing headline and featured product image) as slide 1, so the home page never goes blank. Default copy for that fallback comes from admin settings, not code.
 
+## 1.32 Work records and maintenance log
+- Maintain a permanent, chronological record of **all work** in `docs/WORK_LOG.md` (newest entry at the top), alongside the short summary in the `PROMPT.md` Change log and `README.md` Change log.
+- Every step, bug fix, copy change, migration, or change request MUST append an entry in `docs/WORK_LOG.md` in the same commit with: date (YYYY-MM-DD), step or area name, what changed (including anything intentionally skipped and why), key files and migration revision, exact verification command results (pass/fail counts, bundle/LCP/CLS numbers when measured), commit hash, and push status.
+- Never delete or rewrite past entries. If a rule, layout, or feature is replaced later, mark the earlier entry as superseded and point to the new entry.
+- Never record secrets, passwords, API keys, tokens, or personal customer data in `docs/WORK_LOG.md`, `PROMPT.md`, or `README.md`.
+- At the start of every new session, read the top 5 entries of `docs/WORK_LOG.md` together with `PROMPT.md` so work resumes accurately with zero lost context or repeated mistakes.
+
 ## Recommended run order (read this first)
 Steps 1 to 14 are the base build. After that, run in this order so no step builds something a later step removes:
 1. Step 15 (diagnose and fix: product page error, logo, loaders).
@@ -286,7 +293,7 @@ Which rule wins: image formats and sizes (1.23, Step 24), folder names and layou
 
 ## Start of every new agent session
 ```
-Read PROMPT.md, README.md, design/tokens.md, docs/ARCHITECTURE.md, docs/LOCAL_SETUP.md and look at design/screens and design/brand. Follow Part 1 rules strictly. Confirm in 5 lines what is already built, then wait for my step.
+Read PROMPT.md, docs/WORK_LOG.md (top 5 entries), README.md, design/tokens.md, docs/ARCHITECTURE.md, docs/LOCAL_SETUP.md and look at design/screens and design/brand. Follow Part 1 rules strictly. Confirm in 5 lines what is already built, then wait for my step.
 ```
 
 ## Step 1: Frontend scaffold
@@ -835,6 +842,9 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-23: Added shared `web/src/lib/favourites.ts` (`localStorage` + best-effort shortlist sync), added the live **`Favourites (M)`** tab inside `RecentlyViewedStrip`, and enabled **`+ Add`**, **`Buy`**, and **`Favourite` (Heart)** on every `ProductCard`, **Often shot with**, **Recently viewed**, and the **Product Detail page**.
+- 2026-12-23: Added section `1.32` (permanent work records rule) and created `docs/WORK_LOG.md` capturing the full chronological history of Steps 1 to 32 plus the product page conversion upgrade and card `Add`/`Buy` actions.
+- 2026-12-23: Upgraded `/product/[slug]` with honest dynamic conversion features (quantity stepper + `Buy now`, real MySQL active coupon cards with copy + real `ends_at` countdown via `GET /api/v1/coupons/active`, live PIN delivery date/fee estimator via `GET /api/v1/shipping/estimate`, 2x2 duotone trust grid, 2-column Description + Specifications table, collapsible accordions, optional video strip, verified-only reviews via `?product_slug=`). Excluded deceptive fake viewer counts, fake resetting countdowns, fake cashback/certifications, and fabricated reviews per honest-commerce rules and 1.27.
 - 2026-12-21: Completed Step 32 Hero Slider v2 (1.28, 1.29, 1.30, 1.31): `0013_hero_slides_v2` migration (tested UP/DOWN/UP on MySQL, additive + backfill), `HeroSlide` v2 fields + safe-link & accent-word validation + duplicate endpoint, whole-block CSS grid-stack `HeroSlider` (only Slide 1 renders `<h1>`, trust stats stay outside slider, mobile image-first stacking, short fade+rise transition respecting `prefers-reduced-motion`, CLS `0`), `/admin/hero-slides` with live Desktop/Mobile preview + Duplicate + character counters, `api/tests/test_hero_slides_step32.py` (`2/2`), and `web/tests/e2e/hero-slider-step32.spec.ts` (`5/5` incl. axe).
 - 2026-12-21: Added 1.31 and Step 32 (hero slider v2): the whole hero block (text, buttons, image, chips) slides together, per-slide copy and buttons in admin, one grid stack so no layout shift, first slide is the only h1. Supersedes the image-only part of 1.30.
 - 2026-12-21: Added 1.30 (hero slider standard: manual first, chips as tabs, action buttons in every slide, admin managed, accessible, no layout shift) and Step 31.

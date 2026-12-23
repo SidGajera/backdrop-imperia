@@ -682,3 +682,74 @@ export async function getHeroSlides(
     return null;
   }
 }
+
+export type ActiveCouponPublic = {
+  code: string;
+  discount_type: string;
+  discount_value: number;
+  min_order_paise: number;
+  max_discount_paise: number | null;
+  first_order_only: boolean;
+  ends_at: string | null;
+};
+
+export type ShippingEstimateResponse = {
+  pin_code: string;
+  zone: string;
+  estimated_from: string;
+  estimated_to: string;
+  shipping_paise: number;
+  is_free: boolean;
+  free_shipping_threshold_paise: number;
+  note: string;
+};
+
+export type VerifiedReviewPublic = {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_slug: string;
+  reviewer_name: string;
+  reviewer_location: string | null;
+  rating: number;
+  body: string;
+  created_at: string;
+};
+
+export async function getActiveCoupons(
+  init?: RequestInit,
+): Promise<ActiveCouponPublic[]> {
+  try {
+    const res = await apiRequest<{ items: ActiveCouponPublic[] }>(
+      API_ROUTES.activeCoupons,
+      { cache: "no-store", ...init },
+    );
+    return res.items ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getShippingEstimate(
+  pinCode: string,
+  subtotalPaise: number,
+): Promise<ShippingEstimateResponse> {
+  return apiRequest<ShippingEstimateResponse>(
+    API_ROUTES.shippingEstimate(pinCode, subtotalPaise),
+    { cache: "no-store" },
+  );
+}
+
+export async function getProductReviews(
+  slug: string,
+  init?: RequestInit,
+): Promise<{ review_count: number; average_rating: number | null; items: VerifiedReviewPublic[] }> {
+  try {
+    return await apiRequest(API_ROUTES.publicProductReviews(slug), {
+      cache: "no-store",
+      ...init,
+    });
+  } catch {
+    return { review_count: 0, average_rating: null, items: [] };
+  }
+}

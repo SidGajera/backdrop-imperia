@@ -7,7 +7,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -23,7 +23,8 @@ from app.core.validation import validate_optional_email
 from app.integrations.customer_mail import _send_customer_email
 from app.models.catalog import Product
 from app.models.growth import NewsletterConsentLog, NewsletterSubscriber
-from app.models.order import Review
+from app.models.order import Coupon, Review
+from app.models.user import SiteSetting
 
 router = APIRouter(tags=["growth"])
 
@@ -57,16 +58,18 @@ def _hash_value(settings: Settings, purpose: str, raw: str) -> str:
 @router.get("/reviews")
 def list_verified_reviews(
     limit: int = Query(default=30, ge=1, le=100),
+    product_slug: str | None = Query(default=None, max_length=180),
     db: Session = Depends(get_db),  # noqa: B008
 ) -> dict[str, Any]:
     """Return ONLY approved, verified-purchase reviews (PROMPT.md 1.3 & 1.27)."""
-    rows = db.execute(
+    stmt = (
         select(Review, Product.name, Product.slug)
         .join(Product, Product.id == Review.product_id)
         .where(Review.status == "approved", Review.is_verified_purchase.is_(True))
-        .order_by(Review.created_at.desc())
-        .limit(limit)
-    ).all()
+    )
+    if product_slug and product_slug.strip():
+        stmt = stmt.where(Product.slug == product_slug.strip())
+    rows = db.execute(stmt.order_by(Review.created_at.desc()).limit(limit)).all()
     count = len(rows)
     avg = round(sum(r.rating for r, _, _ in rows) / count, 2) if count > 0 else None
     return {
@@ -86,6 +89,119 @@ def list_verified_reviews(
             }
             for r, prod_name, prod_slug in rows
         ],
+    }
+
+
+@router.get("/coupons/active")
+def list_active_coupons(db: Session = Depends(get_db)) -> dict[str, Any]:  # noqa: B008
+    """Return real active, non-expired coupons from MySQL (never fabricated)."""
+    now = datetime.now(UTC)
+    rows = list(
+        db.scalars(
+            select(Coupon)
+            .where(Coupon.status == "active")
+            .order_by(Coupon.ends_at.is_(None).asc(), Coupon.ends_at.asc(), Coupon.id.desc())
+            .limit(8)
+        )
+    )
+    items: list[dict[str, Any]] = []
+    for c in rows:
+        starts = (
+            c.starts_at.replace(tzinfo=UTC)
+            if c.starts_at and c.starts_at.tzinfo is None
+            else c.starts_at
+        )
+        ends = (
+            c.ends_at.replace(tzinfo=UTC)
+            if c.ends_at and c.ends_at.tzinfo is None
+            else c.ends_at
+        )
+        if starts is not None and now < starts:
+            continue
+        if ends is not None and now > ends:
+            continue
+        if c.usage_limit is not None and c.used_count >= c.usage_limit:
+            continue
+        items.append(
+            {
+                "code": c.code,
+                "discount_type": c.discount_type,
+                "discount_value": c.discount_value,
+                "min_order_paise": c.min_order_paise,
+                "max_discount_paise": c.max_discount_paise,
+                "first_order_only": c.first_order_only,
+                "ends_at": ends.isoformat() if ends else None,
+            }
+        )
+    return {"items": items}
+
+
+@router.get("/shipping/estimate")
+def estimate_shipping_by_pin(
+    pin_code: str = Query(min_length=6, max_length=10),
+    subtotal_paise: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),  # noqa: B008
+) -> dict[str, Any]:
+    """Dynamic delivery estimate using live date, PIN zone, and MySQL site_settings."""
+    clean = "".join(ch for ch in pin_code if ch.isdigit())
+    if len(clean) != 6 or clean.startswith("0"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Enter a valid 6-digit Indian PIN code.",
+        )
+
+    rows = list(
+        db.scalars(
+            select(SiteSetting).where(
+                SiteSetting.setting_key.in_(
+                    ["shipping_flat_fee_paise", "free_shipping_threshold_paise"]
+                )
+            )
+        )
+    )
+    kv = {r.setting_key: r.value_text for r in rows}
+    try:
+        flat_fee_paise = max(0, int(kv.get("shipping_flat_fee_paise", "0") or "0"))
+    except ValueError:
+        flat_fee_paise = 0
+    try:
+        free_threshold_paise = max(
+            0, int(kv.get("free_shipping_threshold_paise", "0") or "0")
+        )
+    except ValueError:
+        free_threshold_paise = 0
+
+    now_ist = datetime.now(UTC) + timedelta(hours=5, minutes=30)
+    if clean.startswith(("395", "394")):
+        zone = "Surat local area"
+        min_days, max_days = 2, 3
+    elif clean.startswith(("36", "37", "38", "39", "40", "41", "42", "43", "44")):
+        zone = "Gujarat & West India"
+        min_days, max_days = 4, 6
+    elif clean.startswith(("11", "12", "20", "30", "50", "56", "60", "70")):
+        zone = "Metro courier zone"
+        min_days, max_days = 5, 7
+    else:
+        zone = "Pan-India courier zone"
+        min_days, max_days = 6, 9
+
+    earliest = (now_ist + timedelta(days=min_days)).date()
+    latest = (now_ist + timedelta(days=max_days)).date()
+    is_free = free_threshold_paise > 0 and subtotal_paise >= free_threshold_paise
+    shipping_paise = 0 if is_free else flat_fee_paise
+
+    return {
+        "pin_code": clean,
+        "zone": zone,
+        "estimated_from": earliest.isoformat(),
+        "estimated_to": latest.isoformat(),
+        "shipping_paise": shipping_paise,
+        "is_free": is_free,
+        "free_shipping_threshold_paise": free_threshold_paise,
+        "note": (
+            f"Printed to order in Surat. Estimated arrival for {zone}: "
+            f"{earliest.strftime('%d %b')} to {latest.strftime('%d %b')}."
+        ),
     }
 
 
