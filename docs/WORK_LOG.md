@@ -12,6 +12,15 @@ Permanent chronological record of every build step, change request, bug fix, mig
 
 ## Work entries (newest first)
 
+### 2026-12-25 | Vercel + Cloud MySQL + S3/R2 readiness prep
+- **Status:** Committed and pushed to `origin/main` (local MySQL dump exported outside git; waiting on cloud MySQL, R2/S3, and Vercel env vars)
+- **Summary:**
+  - Audited deployment readiness: `vercel` CLI is not installed/signed in, `.env` has no cloud MySQL or S3/R2 credentials yet, and `media/` totals `1,104.1 MB` (`media/tmp` holds `478.1 MB` of old trash; live media to upload is only **`~618.4 MB`**, `3,084` files: `products`, `collections`, `guides`, `site`).
+  - Fixed three Vercel/cloud-MySQL blockers caught in audit: added optional PyMySQL TLS/SSL support (`MYSQL_SSL_REQUIRED`, `MYSQL_SSL_CA` using `ssl.create_default_context()`) in `config.py` and `database.py`, and added missing runtime deps (`boto3>=1.35.0`, `python-multipart==0.0.37`, `qrcode==8.3.1`) to `api/requirements.txt`.
+  - Exported fresh local MySQL dump (`6.53 MB`, `0013_hero_slides_v2`) to scratch folder outside git, ready to import into the chosen cloud MySQL 8.x instance.
+- **Key files:** `api/app/core/config.py`, `api/app/core/database.py`, `api/requirements.txt`, `docs/WORK_LOG.md`, `PROMPT.md`, `README.md`.
+- **Verification:** `ruff` passed, `mypy` passed, local MySQL `SELECT 1, @@session.time_zone` returned `(1, '+00:00')`.
+
 ### 2026-12-23 | Product page conversion upgrade & Add/Buy/Favourite everywhere
 - **Status:** Committed and pushed to `origin/main` (local preview verified at `http://localhost:3000/product/newborn-boho`)
 - **Summary:**

@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     mysql_database: str = Field(default="backdrop")
     mysql_user: str = Field(default="backdrop_app")
     mysql_password: str = Field(default="")
+    mysql_ssl_required: bool = Field(default=False)
+    mysql_ssl_ca: str = Field(default="")
 
     # Connection pooling
     db_pool_size: int = Field(default=10)

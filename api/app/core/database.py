@@ -1,3 +1,4 @@
+import ssl
 from collections.abc import Generator
 from typing import Any
 
@@ -30,6 +31,11 @@ def build_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         return create_engine(database_url, future=True)
     settings = get_settings()
+    connect_args: dict[str, Any] = {}
+    if settings.mysql_ssl_ca.strip():
+        connect_args["ssl"] = ssl.create_default_context(cafile=settings.mysql_ssl_ca.strip())
+    elif settings.mysql_ssl_required or "ssl=true" in database_url.lower():
+        connect_args["ssl"] = ssl.create_default_context()
     eng = create_engine(
         database_url,
         future=True,
@@ -38,6 +44,7 @@ def build_engine(database_url: str) -> Engine:
         max_overflow=settings.db_max_overflow,
         pool_timeout=settings.db_pool_timeout,
         pool_recycle=settings.db_pool_recycle,
+        connect_args=connect_args,
     )
 
     @event.listens_for(eng, "connect")
