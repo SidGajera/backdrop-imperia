@@ -68,16 +68,61 @@ const GTAG_DEFAULT = ["https", "://", "www.googletagmanager.com/gtag/js"].join("
 const META_SCRIPT_DEFAULT = ["https", "://", "connect.facebook.net/en_US/fbevents.js"].join("");
 const CLARITY_SCRIPT_DEFAULT = ["https", "://", "www.clarity.ms/tag"].join("");
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+export function isStrictProductionEnv(): boolean {
+  if (typeof process === "undefined" || !process.env) return false;
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    process.env.APP_ENV === "production" ||
+    process.env.STRICT_PROD_ENV === "1"
+  );
+}
+
+function assertProductionUrl(name: string, raw: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Production configuration error: ${name} is not a valid URL.`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(
+      `Production configuration error: ${name} must use https:// in production (got ${parsed.protocol}).`,
+    );
+  }
+  if (LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(
+      `Production configuration error: ${name} must not point to localhost/loopback (${parsed.hostname}).`,
+    );
+  }
+}
+
+const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "";
+const rawMediaUrl =
+  process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim() ||
+  process.env.NEXT_PUBLIC_MEDIA_CDN_URL?.trim() ||
+  "";
+
+if (isStrictProductionEnv()) {
+  assertProductionUrl(
+    "NEXT_PUBLIC_MEDIA_BASE_URL (or NEXT_PUBLIC_MEDIA_CDN_URL)",
+    rawMediaUrl,
+  );
+  if (rawSiteUrl) {
+    assertProductionUrl("NEXT_PUBLIC_SITE_URL", rawSiteUrl);
+  }
+}
+
 export const publicEnv = publicEnvSchema.parse({
-  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL ?? DEV_SITE_DEFAULT,
-  NEXT_PUBLIC_MEDIA_BASE_URL:
-    process.env.NEXT_PUBLIC_MEDIA_BASE_URL ??
-    process.env.NEXT_PUBLIC_MEDIA_CDN_URL ??
-    DEV_MEDIA_DEFAULT,
+  NEXT_PUBLIC_SITE_URL: rawSiteUrl || DEV_SITE_DEFAULT,
+  NEXT_PUBLIC_MEDIA_BASE_URL: rawMediaUrl || DEV_MEDIA_DEFAULT,
   NEXT_PUBLIC_API_URL:
     process.env.NEXT_PUBLIC_API_URL !== undefined
       ? process.env.NEXT_PUBLIC_API_URL
-      : DEV_API_DEFAULT,
+      : isStrictProductionEnv()
+        ? ""
+        : DEV_API_DEFAULT,
   NEXT_PUBLIC_GA4_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA4_MEASUREMENT_ID,
   NEXT_PUBLIC_GOOGLE_ADS_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_ID,
   NEXT_PUBLIC_META_PIXEL_ID: process.env.NEXT_PUBLIC_META_PIXEL_ID,
@@ -96,11 +141,16 @@ export function getServerApiInternalUrl(): string {
   if (typeof window !== "undefined") {
     throw new Error("API_INTERNAL_URL is server-only and must never be called from the browser.");
   }
+  const candidate =
+    process.env.API_INTERNAL_URL?.trim() ||
+    process.env.API_URL?.trim() ||
+    publicEnv.NEXT_PUBLIC_API_URL ||
+    (isStrictProductionEnv() ? "" : DEV_API_INTERNAL_DEFAULT);
+  if (isStrictProductionEnv()) {
+    assertProductionUrl("API_INTERNAL_URL", candidate);
+  }
   const parsed = serverEnvSchema.parse({
-    API_INTERNAL_URL:
-      process.env.API_INTERNAL_URL ??
-      process.env.API_URL ??
-      (publicEnv.NEXT_PUBLIC_API_URL || DEV_API_INTERNAL_DEFAULT),
+    API_INTERNAL_URL: candidate,
   });
   return parsed.API_INTERNAL_URL.replace(/\/+$/, "");
 }

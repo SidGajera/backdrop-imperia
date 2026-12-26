@@ -15,7 +15,7 @@ import {
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Icon } from "@/components/ui/icon";
-import { listProducts, type ProductSort } from "@/lib/api-client";
+import { listProducts, logServerFetchError, type ProductSort } from "@/lib/api-client";
 import { buildBreadcrumbJsonLd, buildMetadata, staticPreviewKey } from "@/lib/seo";
 import { PRICE_OPTIONS } from "@/lib/shop-constants";
 import { buildWhatsAppUrl } from "@/lib/site-config";
@@ -167,8 +167,9 @@ export default async function ShopPage({
       },
       { cache: "no-store" },
     );
-  } catch {
-    apiError = "Could not load backdrops from the catalog API right now.";
+  } catch (err) {
+    logServerFetchError("/shop", "/api/v1/products", err);
+    apiError = "We could not load backdrops right now. Please try again in a moment.";
     data = {
       items: [],
       total: 0,
@@ -319,8 +320,25 @@ export default async function ShopPage({
             />
 
             {apiError ? (
-              <div className="rounded-[2px] border border-rule bg-linen p-8 text-center">
+              <div
+                role="alert"
+                className="rounded-[2px] border border-rule bg-linen p-8 text-center"
+              >
                 <p className="font-body text-[15px] text-ink">{apiError}</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-3">
+                  <Link
+                    href={buildShopHref(baseState)}
+                    className={buttonClasses({ variant: "primary", size: "md" })}
+                  >
+                    Try again
+                  </Link>
+                  <Link
+                    href="/shop"
+                    className={buttonClasses({ variant: "outline", size: "md" })}
+                  >
+                    Reset filters
+                  </Link>
+                </div>
               </div>
             ) : data.items.length === 0 ? (
               <div className="rounded-[2px] border border-rule bg-linen px-6 py-14 text-center">

@@ -842,6 +842,7 @@ FINAL REVIEW. Audit the whole project against PROMPT.md sections 1.7 to 1.13. Fo
 ---
 
 # CHANGE LOG
+- 2026-12-26: Vercel deployment fix: added structured `logServerFetchError` and visible Retry states on home, shop, collection, and product pages; unified `next.config.ts` and `env.ts` media env handling with strict production localhost/non-HTTPS build & runtime rejection (no hardcoded `media.backdropimperia.com` prod fallback); added serverless-safe `NullPool` / small pool + timeouts in `database.py`; added protected `GET /api/v1/health/deep` and `scripts/check_deploy.py`; wrote `docs/VERCEL_DEPLOY.md` and updated `.env.example`.
 - 2026-12-25: Prepared codebase for Vercel + cloud MySQL + S3/R2 deployment: added PyMySQL TLS/SSL config (`MYSQL_SSL_REQUIRED`, `MYSQL_SSL_CA`) in `api/app/core/config.py` and `api/app/core/database.py`, added missing `boto3`, `python-multipart`, and `qrcode` to `api/requirements.txt`, and exported a fresh local MySQL dump (`6.53 MB`) outside git.
 - 2026-12-23: Added shared `web/src/lib/favourites.ts` (`localStorage` + best-effort shortlist sync), added the live **`Favourites (M)`** tab inside `RecentlyViewedStrip`, and enabled **`+ Add`**, **`Buy`**, and **`Favourite` (Heart)** on every `ProductCard`, **Often shot with**, **Recently viewed**, and the **Product Detail page**.
 - 2026-12-23: Added section `1.32` (permanent work records rule) and created `docs/WORK_LOG.md` capturing the full chronological history of Steps 1 to 32 plus the product page conversion upgrade and card `Add`/`Buy` actions.

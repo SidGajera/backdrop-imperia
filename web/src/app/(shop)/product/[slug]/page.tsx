@@ -12,6 +12,7 @@ import {
   getActiveCoupons,
   getProduct,
   getProductReviews,
+  logServerFetchError,
 } from "@/lib/api-client";
 import { cleanPublicValue, siteConfig } from "@/lib/site-config";
 import {
@@ -50,8 +51,11 @@ export async function generateMetadata({
       imageAlt: `${product.name} photography backdrop preview`,
       absoluteTitle: true,
     });
-  } catch {
-    return { title: "Backdrop not found" };
+  } catch (err) {
+    if (!(err instanceof ApiError && err.isNotFound)) {
+      logServerFetchError(`/product/${slug}`, `/api/v1/products/${slug}`, err);
+    }
+    return { title: "Backdrop unavailable" };
   }
 }
 

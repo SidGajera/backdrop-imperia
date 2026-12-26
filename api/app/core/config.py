@@ -63,11 +63,14 @@ class Settings(BaseSettings):
     mysql_ssl_required: bool = Field(default=False)
     mysql_ssl_ca: str = Field(default="")
 
-    # Connection pooling
-    db_pool_size: int = Field(default=10)
-    db_max_overflow: int = Field(default=20)
-    db_pool_timeout: int = Field(default=30)
-    db_pool_recycle: int = Field(default=1800)
+    # Connection pooling (serverless-safe defaults for Vercel + cloud MySQL)
+    db_use_null_pool: bool = Field(default=False)
+    db_pool_size: int = Field(default=2)
+    db_max_overflow: int = Field(default=3)
+    db_pool_timeout: int = Field(default=10)
+    db_pool_recycle: int = Field(default=300)
+    db_connect_timeout: int = Field(default=5)
+    health_deep_token: str = Field(default="")
 
     # Conversion badge thresholds (real DB data only; 0 disables "New" until launch)
     badge_bestseller_min_orders: int = Field(default=5)

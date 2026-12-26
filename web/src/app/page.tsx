@@ -21,6 +21,7 @@ import {
   getCmsBundle,
   getHeroSlides,
   listProducts,
+  logServerFetchError,
   type ProductListItem,
 } from "@/lib/api-client";
 import { buildWhatsAppUrl, cleanPublicValue, siteConfig } from "@/lib/site-config";
@@ -108,30 +109,32 @@ const HOME_FAQS = [
   },
 ] as const;
 
-async function fetchBestsellers(): Promise<ProductListItem[]> {
+async function fetchBestsellers(): Promise<{ items: ProductListItem[]; failed: boolean }> {
   try {
     const res = await listProducts(
       { sort: "featured", page: 1, page_size: 8 },
       { next: { revalidate: 60 } },
     );
-    return res.items;
-  } catch {
-    return [];
+    return { items: res.items, failed: false };
+  } catch (err) {
+    logServerFetchError("home", "/api/v1/products?sort=featured", err);
+    return { items: [], failed: true };
   }
 }
 
 async function fetchCollectionProducts(
   collectionSlug: string,
   pageSize = 6,
-): Promise<{ items: ProductListItem[]; total: number }> {
+): Promise<{ items: ProductListItem[]; total: number; failed: boolean }> {
   try {
     const res = await listProducts(
       { collection: collectionSlug, sort: "featured", page: 1, page_size: pageSize },
       { next: { revalidate: 60 } },
     );
-    return { items: res.items, total: res.total };
-  } catch {
-    return { items: [], total: 0 };
+    return { items: res.items, total: res.total, failed: false };
+  } catch (err) {
+    logServerFetchError("home", `/api/v1/products?collection=${collectionSlug}`, err);
+    return { items: [], total: 0, failed: true };
   }
 }
 
@@ -175,7 +178,8 @@ async function fetchProductMedia(slug: string) {
       res.items.find((p) => p.primary_media)?.primary_media ??
       null
     );
-  } catch {
+  } catch (err) {
+    logServerFetchError("home", `/api/v1/products?q=${slug}`, err);
     return null;
   }
 }
@@ -184,7 +188,7 @@ export default async function HomePage() {
   const [
     cmsBundle,
     heroSliderData,
-    bestsellers,
+    bestsellersResult,
     newbornMedia,
     newbornData,
     birthdayData,
@@ -204,6 +208,10 @@ export default async function HomePage() {
     fetchCollectionMedia("texture"),
     fetchCollectionMedia("luxury"),
   ]);
+  const bestsellers = bestsellersResult.items;
+  const catalogUnavailable =
+    bestsellersResult.failed ||
+    (newbornData.failed && birthdayData.failed && maternityData.failed && festivalData.failed);
   const birthdayMedia = birthdayData.items.find((p) => p.primary_media)?.primary_media ?? null;
   const maternityMedia = maternityData.items.find((p) => p.primary_media)?.primary_media ?? null;
   const festivalMedia = festivalData.items.find((p) => p.primary_media)?.primary_media ?? null;
@@ -320,6 +328,17 @@ export default async function HomePage() {
 
   return (
     <div className="pb-20 lg:pb-0">
+      {catalogUnavailable ? (
+        <div
+          role="alert"
+          className="border-b border-rule bg-linen px-4 py-3 text-center font-body text-[14px] text-ink"
+        >
+          <span>Our backdrop catalog is temporarily unavailable. Please try again in a moment. </span>
+          <Link href="/" className="font-semibold underline underline-offset-4 hover:text-gold-text">
+            Retry
+          </Link>
+        </div>
+      ) : null}
       {/* 1. Hero (whole-block slider per PROMPT.md 1.31) */}
       <section className="py-10 lg:py-14">
         <Container>
@@ -501,10 +520,23 @@ export default async function HomePage() {
               ))}
             </div>
           ) : (
-            <div className="mt-8 rounded-[2px] border border-rule bg-linen p-8 text-center">
-              <p className="font-body text-[15px] text-muted">
-                Products load from the catalog API. Start the API server to view live bestsellers.
+            <div
+              role="alert"
+              className="mt-8 rounded-[2px] border border-rule bg-linen p-8 text-center"
+            >
+              <p className="font-body text-[15px] text-ink">
+                {bestsellersResult.failed
+                  ? "We could not load our bestsellers right now. Please try again."
+                  : "Bestsellers are being refreshed. Browse all backdrops in the shop."}
               </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <Link href="/" className={buttonClasses({ variant: "primary", size: "md" })}>
+                  Try again
+                </Link>
+                <Link href="/shop" className={buttonClasses({ variant: "outline", size: "md" })}>
+                  Browse shop
+                </Link>
+              </div>
             </div>
           )}
 

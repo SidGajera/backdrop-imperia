@@ -1,3 +1,4 @@
+import os
 import ssl
 from collections.abc import Generator
 from typing import Any
@@ -5,6 +6,7 @@ from typing import Any
 from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
@@ -31,21 +33,36 @@ def build_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         return create_engine(database_url, future=True)
     settings = get_settings()
-    connect_args: dict[str, Any] = {}
+    connect_args: dict[str, Any] = {
+        "connect_timeout": settings.db_connect_timeout,
+        "read_timeout": 15,
+        "write_timeout": 15,
+    }
     if settings.mysql_ssl_ca.strip():
         connect_args["ssl"] = ssl.create_default_context(cafile=settings.mysql_ssl_ca.strip())
     elif settings.mysql_ssl_required or "ssl=true" in database_url.lower():
         connect_args["ssl"] = ssl.create_default_context()
-    eng = create_engine(
-        database_url,
-        future=True,
-        pool_pre_ping=True,
-        pool_size=settings.db_pool_size,
-        max_overflow=settings.db_max_overflow,
-        pool_timeout=settings.db_pool_timeout,
-        pool_recycle=settings.db_pool_recycle,
-        connect_args=connect_args,
-    )
+
+    use_null_pool = settings.db_use_null_pool or os.environ.get("VERCEL") == "1"
+    if use_null_pool:
+        eng = create_engine(
+            database_url,
+            future=True,
+            poolclass=NullPool,
+            pool_pre_ping=True,
+            connect_args=connect_args,
+        )
+    else:
+        eng = create_engine(
+            database_url,
+            future=True,
+            pool_pre_ping=True,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_timeout=settings.db_pool_timeout,
+            pool_recycle=settings.db_pool_recycle,
+            connect_args=connect_args,
+        )
 
     @event.listens_for(eng, "connect")
     def _set_utc_timezone(dbapi_connection: Any, _connection_record: Any) -> None:

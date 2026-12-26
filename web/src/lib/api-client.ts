@@ -416,6 +416,35 @@ export type PublicReviewsResponse = {
 
 export type PublicSiteSettings = Record<string, string>;
 
+export function logServerFetchError(
+  route: string,
+  targetPath: string,
+  err: unknown,
+): void {
+  if (typeof window !== "undefined") return;
+  const status = err instanceof ApiError ? err.status : null;
+  const code = err instanceof ApiError ? err.code : err instanceof Error ? err.name : "unknown";
+  let host = "unknown";
+  try {
+    host = new URL(getServerApiInternalUrl()).host;
+  } catch {
+    host = "invalid_api_internal_url";
+  }
+  // Log structured metadata only (no secrets, tokens, cookies, or query strings).
+  console.error(
+    JSON.stringify({
+      level: "error",
+      event: "server_fetch_failed",
+      route,
+      endpoint: targetPath.split("?")[0],
+      host,
+      status,
+      code,
+      request_id: err instanceof ApiError ? err.requestId : null,
+    }),
+  );
+}
+
 export async function getPublicSiteSettings(
   init?: RequestInit,
 ): Promise<PublicSiteSettings> {
@@ -424,7 +453,8 @@ export async function getPublicSiteSettings(
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("shared", API_ROUTES.siteSettingsPublic, err);
     return {};
   }
 }
@@ -438,7 +468,8 @@ export async function getVerifiedReviews(
       `${API_ROUTES.publicReviews}?limit=${limit}`,
       { cache: "no-store", ...init },
     );
-  } catch {
+  } catch (err) {
+    logServerFetchError("reviews", API_ROUTES.publicReviews, err);
     return { review_count: 0, average_rating: null, items: [] };
   }
 }
@@ -550,7 +581,8 @@ export async function getCmsBundle(init?: RequestInit): Promise<CmsBundle | null
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("cms", API_ROUTES.cmsBundle, err);
     return null;
   }
 }
@@ -561,7 +593,8 @@ export async function getCmsFaqs(init?: RequestInit): Promise<CmsFaqItem[]> {
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("faq", API_ROUTES.cmsFaqs, err);
     return [];
   }
 }
@@ -572,7 +605,8 @@ export async function getCmsGuides(init?: RequestInit): Promise<CmsGuideItem[]> 
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("guides", API_ROUTES.cmsGuides, err);
     return [];
   }
 }
@@ -586,7 +620,8 @@ export async function getCmsGuideBySlug(
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("guide_detail", API_ROUTES.cmsGuide(slug), err);
     return null;
   }
 }
@@ -600,7 +635,8 @@ export async function getCmsPage(
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("cms_page", API_ROUTES.cmsPage(slug), err);
     return null;
   }
 }
@@ -613,7 +649,8 @@ export async function getCmsHomepageSections(
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("home", API_ROUTES.cmsHomepage, err);
     return [];
   }
 }
@@ -678,7 +715,8 @@ export async function getHeroSlides(
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("home", API_ROUTES.heroSlides, err);
     return null;
   }
 }
@@ -725,7 +763,8 @@ export async function getActiveCoupons(
       { cache: "no-store", ...init },
     );
     return res.items ?? [];
-  } catch {
+  } catch (err) {
+    logServerFetchError("product", API_ROUTES.activeCoupons, err);
     return [];
   }
 }
@@ -749,7 +788,8 @@ export async function getProductReviews(
       cache: "no-store",
       ...init,
     });
-  } catch {
+  } catch (err) {
+    logServerFetchError("product", API_ROUTES.publicProductReviews(slug), err);
     return { review_count: 0, average_rating: null, items: [] };
   }
 }

@@ -8,7 +8,7 @@ import { ProductCard } from "@/components/shop/product-card";
 import { buttonClasses } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { ApiError, getCollection, listProducts } from "@/lib/api-client";
+import { ApiError, getCollection, listProducts, logServerFetchError } from "@/lib/api-client";
 import {
   buildBreadcrumbJsonLd,
   buildMetadata,
@@ -54,8 +54,11 @@ export async function generateMetadata({
       ...baseMeta,
       robots: hasFilters ? { index: false, follow: true } : { index: true, follow: true },
     };
-  } catch {
-    return { title: "Collection not found" };
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 404)) {
+      logServerFetchError(`/collections/${slug}`, `/api/v1/collections/${slug}`, err);
+    }
+    return { title: "Collection unavailable" };
   }
 }
 
@@ -81,10 +84,29 @@ export default async function CollectionPage({
     throw err;
   }
 
-  const products = await listProducts(
-    { collection: collection.slug, page, page_size: 24 },
-    { cache: "no-store" },
-  );
+  let products;
+  let productsError: string | null = null;
+  try {
+    products = await listProducts(
+      { collection: collection.slug, page, page_size: 24 },
+      { cache: "no-store" },
+    );
+  } catch (err) {
+    logServerFetchError(
+      `/collections/${collection.slug}`,
+      `/api/v1/products?collection=${collection.slug}`,
+      err,
+    );
+    productsError = "We could not load backdrops for this collection right now. Please try again.";
+    products = {
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 24,
+      total_pages: 1,
+      facets: { occasions: [], styles: [], sizes: [] },
+    };
+  }
 
   const baseUrl = siteConfig.brand.url.replace(/\/+$/, "");
   const breadcrumb = buildBreadcrumbJsonLd([
@@ -136,25 +158,47 @@ export default async function CollectionPage({
           ) : null}
         </div>
 
-        <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-4 lg:gap-y-10">
-          <ListViewTracker
-            listId={collection.slug}
-            listName={collection.name}
-            itemIds={products.items.map((p) => p.slug)}
-          />
-          {products.items.map((product, idx) => (
-            <ProductCard key={product.id} product={product} priority={idx < 4} />
-          ))}
-        </div>
+        {productsError ? (
+          <div
+            role="alert"
+            className="mt-10 rounded-[2px] border border-rule bg-linen p-8 text-center"
+          >
+            <p className="font-body text-[15px] text-ink">{productsError}</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <Link
+                href={`/collections/${collection.slug}`}
+                className={buttonClasses({ variant: "primary", size: "md" })}
+              >
+                Try again
+              </Link>
+              <Link href="/shop" className={buttonClasses({ variant: "outline", size: "md" })}>
+                Browse all backdrops
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-4 lg:gap-y-10">
+              <ListViewTracker
+                listId={collection.slug}
+                listName={collection.name}
+                itemIds={products.items.map((p) => p.slug)}
+              />
+              {products.items.map((product, idx) => (
+                <ProductCard key={product.id} product={product} priority={idx < 4} />
+              ))}
+            </div>
 
-        <Pagination
-          currentPage={products.page}
-          totalPages={products.total_pages}
-          totalItems={products.total}
-          pageSize={products.page_size}
-          basePath={`/collections/${collection.slug}`}
-          baseQuery={sp}
-        />
+            <Pagination
+              currentPage={products.page}
+              totalPages={products.total_pages}
+              totalItems={products.total}
+              pageSize={products.page_size}
+              basePath={`/collections/${collection.slug}`}
+              baseQuery={sp}
+            />
+          </>
+        )}
 
         <div className="mt-10 flex justify-center">
           <Link href="/shop" className={buttonClasses({ variant: "outline", size: "md" })}>
